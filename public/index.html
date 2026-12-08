@@ -66,6 +66,11 @@
   .topbar p{margin:3px 0 0;color:var(--ink-2);font-size:14px}
   .topbar .spacer{flex:1}
   .avatar{width:42px;height:42px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none}
+  .user-chip{display:flex;align-items:center;gap:10px}
+  .user-chip .who{text-align:right;line-height:1.25}
+  .user-chip .who b{display:block;font-size:13.5px}
+  .user-chip .who span{font-size:12px;color:var(--ink-3);font-weight:600}
+  .btn-sair{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;font-weight:700;font-size:13px;padding:8px 13px;min-height:38px;cursor:pointer}
   footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-3);font-size:12.5px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between}
 
   /* ---------- Sections / cards ---------- */
@@ -179,7 +184,11 @@
 <div class="topbar">
 <div><h1>3D System</h1><p>Gestão para impressão 3D — 3dsystem.app</p></div>
 <div class="spacer"></div>
-<div class="avatar" aria-hidden="true">R</div>
+<div class="user-chip">
+  <div class="who"><b id="user-name">Carregando…</b><span id="tenant-name"></span></div>
+  <div class="avatar" id="user-avatar" aria-hidden="true">?</div>
+  <button class="btn-sair" type="button" onclick="logout()">Sair</button>
+</div>
 </div>
 <main>
 <section id="s-central" class="active">
@@ -351,6 +360,24 @@ async function apiList(name){const d=await api('/api/'+name);if(Array.isArray(d)
 async function apiCreate(name,body){const d=await api('/api/'+name,'POST',body);if(d&&d.id)return d;const arr=load(name,[]);const item=Object.assign({id:Date.now()},body);arr.unshift(item);store(name,arr);return item;}
 async function apiDelete(name,id){await api('/api/'+name+'/'+id,'DELETE');store(name,load(name,[]).filter(x=>String(x.id)!==String(id)));refreshAll();}
 
+// ---------- Auth (login com Google) ----------
+// Sem sessão válida o servidor responde 401 e o usuário volta para /login.html.
+async function checkAuth(){
+  try{
+    const r=await fetch('/api/auth/me');
+    if(!r.ok){ location.href='/login.html'; return false; }
+    const d=await r.json();
+    const nameEl=$('user-name'), tenantEl=$('tenant-name'), avEl=$('user-avatar');
+    if(d.user){
+      if(nameEl) nameEl.textContent=d.user.name||d.user.email||'Usuário';
+      if(avEl) avEl.textContent=(d.user.name||d.user.email||'U').trim().charAt(0).toUpperCase();
+    }
+    if(d.tenant && tenantEl) tenantEl.textContent=d.tenant.name||'Minha oficina';
+    return true;
+  }catch(e){ location.href='/login.html'; return false; }
+}
+async function logout(){ try{ await fetch('/api/auth/logout',{method:'POST'}); }catch(e){} location.href='/login.html'; }
+
 // ---------- mesh / STL ----------
 function tri(a,b,c){return [a,b,c];}
 function addBox(tr,x,y,z,w,h,d){const v=[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];const f=[[0,1,2],[0,2,3],[4,6,5],[4,7,6],[0,4,5],[0,5,1],[2,6,7],[2,7,3],[0,3,7],[0,7,4],[1,5,6],[1,6,2]];f.forEach(q=>tr.push(v[q[0]],v[q[1]],v[q[2]]));return tr;}
@@ -487,7 +514,7 @@ async function loadStudioFile(ev){const f=ev.target.files[0];if(!f)return;const 
 document.addEventListener('change',e=>{if(e.target&&e.target.id==='studio-file')loadStudioFile(e);});
 function convertStudio(fmt){if(!currentMesh.length){alert('Carregue um modelo primeiro');return;}if(fmt==='stl')downloadSTL('modelo-convertido.stl',currentMesh);else if(fmt==='obj')downloadBlob('modelo-convertido.obj',new Blob([meshToOBJ(currentMesh)],{type:'text/plain'}));else if(fmt==='ply')downloadBlob('modelo-convertido.ply',new Blob([meshToPLY(currentMesh)],{type:'text/plain'}));else if(fmt==='3mf')downloadBlob('modelo-convertido.3mf',meshTo3MF(currentMesh));}
 function doCut(){if(!currentMesh.length){alert('Carregue um modelo primeiro');return;}const axis=$('cut-axis').value,pos=Number($('cut-pos').value||10);const parts=clipMesh(currentMesh,axis,pos);downloadSTL('modelo-parte-a.stl',parts[0]);downloadSTL('modelo-parte-b.stl',parts[1]);$('studio-info').textContent='Corte em '+axis.toUpperCase()+' = '+pos+' mm — parte A '+meshVolume(parts[0]).toFixed(2)+' cm³, parte B '+meshVolume(parts[1]).toFixed(2)+' cm³';}
-initViewer();refreshAll();
+checkAuth().then(function(ok){ if(ok){ initViewer(); refreshAll(); } });
 </script>
 </body>
 </html>
