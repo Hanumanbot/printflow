@@ -4,6 +4,31 @@
 
 Plataforma pessoal em português para makers de impressão 3D, com Central de funções em 7 grupos: Pedidos, Gestão, Ensino, Ferramentas, Gerador de Objetos, Ferramentas 3D e Configuração.
 
+## Estrutura do site
+
+- `/` — página inicial (`public/index.html`): hero, Central de funções (links para o app), Planos e rodapé. Logo em `public/logo.png`.
+- `/app.html` — o dashboard/sistema (`public/app.html`): Central de funções, Dashboard, Pedidos, Estoque, Financeiro, Orçamentos, Vitrine, Consignados, Clientes, Ensino, Ferramentas, Geradores e Studio 3D. Exige login.
+- `/login.html` — login com Google (`public/login.html`).
+- `/logo.png` — logo oficial (cubo em camadas + "3D System / Soluções em Impressão", fundo transparente).
+- Favicon (`public/favicon.png`, `favicon-192.png`, `favicon-32.png`, `favicon.ico`): recortado do cubo da logo com PIL (fundo branco) — não é mais o ícone desenhado anterior.
+
+## Tema claro/escuro (dashboard)
+
+O dashboard (`/app.html`) tem botão ☀️/🌙 no topo. O tema é salvo em `localStorage` (`3dsystem-theme`); na primeira visita, respeita o `prefers-color-scheme` do sistema. Padrão: claro. A página inicial continua sempre branca.
+
+## Planos
+
+| Plano | Preço |
+|---|---|
+| Grátis para sempre | R$ 0 |
+| Plano Pago | R$ 19,90/mês · Semestral R$ 107,90 (10% OFF) · Anual R$ 199,00 (17% OFF) |
+
+- **Grátis:** Pedidos em andamento, Pedidos finalizados, Estoque, Financeiro, pagamento no PIX ou em até 21x no cartão de crédito.
+- **Plano Pago:** tudo do grátis + todas as funções disponibilizadas, taxas de cartão menores, planos com antecipação e sem antecipação.
+- O plano fica em `tenants.plan` (`free` por padrão; `GET /api/plans` retorna os planos e `GET /api/auth/me` inclui o plano do tenant). No dashboard aparece um selo com o plano atual e um botão "Fazer upgrade" para `/#planos`.
+- **Gate suave:** no plano Grátis, ao abrir uma função do Plano Pago (Geradores, Studio 3D, Ferramentas avançadas, Vitrine, Consignados, Ensino) aparece um aviso no topo do painel, mas o uso continua liberado.
+- **Checkout/pagamento do Plano Pago ainda não existe** — é o próximo passo. Não há gateway, link de pagamento nem bloqueio por plano implementados.
+
 ## O que tem
 
 - **Dashboard:** pedidos ativos, receita do mês, estoque baixo, atrasados, gráfico e pedidos recentes.
@@ -66,7 +91,7 @@ docker compose exec db psql -U 3dsystem -d 3dsystem -f /caminho/para/db/migrate-
 docker compose up -d --build
 ```
 
-A migration é idempotente (pode rodar mais de uma vez). Ela cria `tenants`, `users` e `sessions`, adiciona `tenant_id` a todas as tabelas de dados e torna a chave de `app_settings` única **por tenant**.
+A migration é idempotente (pode rodar mais de uma vez). Ela cria `tenants`, `users` e `sessions`, adiciona `tenant_id` a todas as tabelas de dados e torna a chave de `app_settings` única **por tenant**. Ela também cria a coluna `tenants.plan` (`free` por padrão). Quem já rodou a migration de auth antes da coluna `plan` existir pode rodar só `db/migrate-plans.sql`, que adiciona apenas essa coluna (também idempotente).
 
 ### Como funciona o tenant
 
