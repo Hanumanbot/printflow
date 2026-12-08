@@ -176,7 +176,8 @@ async function getSession(req) {
   const r = await query('SELECT s.user_id, s.tenant_id, u.name, u.email, u.picture, t.name AS tenant_name, t.plan AS tenant_plan FROM sessions s JOIN users u ON u.id=s.user_id JOIN tenants t ON t.id=s.tenant_id WHERE s.token_hash=$1 AND s.expires_at > now()', [hash]);
   if (!r.rows.length) return null;
   const row = r.rows[0];
-  return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name, plan: row.tenant_plan || 'free' } };
+  // O e-mail do dono (admin) sempre tem acesso completo, como Plano Pago, mesmo que o plano gravado seja free.
+  return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name, plan: isAdminEmail(row.email) ? 'paid' : (row.tenant_plan || 'free') } };
 }
 // Exige sessão válida; responde 401/503 e retorna null quando não há. Em sucesso, retorna a sessão.
 // Sem cookie de sessão, responde 401 direto (sem precisar do banco).
@@ -361,7 +362,7 @@ async function handle(req, res) {
       const r = await query('SELECT u.id, u.name, u.email, u.picture, u.phone, u.photo_path, t.id AS tenant_id, t.name AS tenant_name, t.plan AS tenant_plan FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=$1', [req.session.userId]);
       if (!r.rows.length) return send(res, 404, { error: 'Usuário não encontrado' });
       const row = r.rows[0];
-      return send(res, 200, { id: row.id, name: row.name, email: row.email, picture: row.picture, phone: row.phone || '', photo_path: row.photo_path || null, photo_url: profilePhotoUrl(row.photo_path), is_admin: isAdminEmail(row.email), tenant: { id: row.tenant_id, name: row.tenant_name, plan: row.tenant_plan || 'free' } });
+      return send(res, 200, { id: row.id, name: row.name, email: row.email, picture: row.picture, phone: row.phone || '', photo_path: row.photo_path || null, photo_url: profilePhotoUrl(row.photo_path), is_admin: isAdminEmail(row.email), tenant: { id: row.tenant_id, name: row.tenant_name, plan: isAdminEmail(row.email) ? 'paid' : (row.tenant_plan || 'free') } });
     } catch (e) { return send(res, 500, { error: e.message }); }
   }
   if (p === '/api/profile' && (method === 'PUT' || method === 'PATCH')) {
