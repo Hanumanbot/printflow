@@ -1,6 +1,6 @@
-# PrintFlow
+# 3D System
 
-PrintFlow — gestão completa para impressão 3D: pedidos, orçamentos, estoque de filamentos, financeiro, vitrine, consignados, calculadora 3D e Studio 3D com conversor 3MF/STL/OBJ, corte, pintura e geradores de objetos em STL.
+3D System — gestão completa para impressão 3D: pedidos, orçamentos, estoque de filamentos, financeiro, vitrine, consignados, calculadora 3D e Studio 3D com conversor 3MF/STL/OBJ, corte, pintura e geradores de objetos em STL.
 
 Plataforma pessoal em português para makers de impressão 3D, com Central de funções em 7 grupos: Pedidos, Gestão, Ensino, Ferramentas, Gerador de Objetos, Ferramentas 3D e Configuração.
 
@@ -29,13 +29,13 @@ Sem Docker:
 
 ```bash
 npm install
-DATABASE_URL=postgres://usuario:senha@localhost:5432/printflow npm start
+DATABASE_URL=postgres://usuario:senha@localhost:5432/3dsystem npm start
 ```
 
 ## Deploy na VPS Linux (HostGator)
 
 1. Aponte o DNS do seu domínio para o IP da VPS.
-2. Na VPS, instale Docker e Docker Compose, clone o repo em `/opt/printflow` e crie o `.env`.
+2. Na VPS, instale Docker e Docker Compose, clone o repo em `/opt/3dsystem` e crie o `.env`.
 3. Rode `./deploy.sh`.
 4. Emita o certificado SSL:
 ```bash
