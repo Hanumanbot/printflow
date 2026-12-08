@@ -3,6 +3,7 @@
 // Roda com: node server/index.js  (DATABASE_URL no .env)
 'use strict';
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -14,6 +15,19 @@ try { ({ Pool } = require('pg')); } catch (e) { Pool = null; }
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const DATABASE_URL = process.env.DATABASE_URL || '';
+// --- Login com Google (Gmail) + multi-tenant ---
+// Sem dependências novas: só https/crypto nativos.
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
+const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || 'https://3dsystem.app/auth/google/callback';
+let SESSION_SECRET = process.env.SESSION_SECRET || '';
+if (!SESSION_SECRET) {
+  SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+  console.warn('[auth] SESSION_SECRET não configurado — gerado um aleatório em memória; sessões não sobrevivem a restart. Gere um fixo com: openssl rand -hex 32');
+}
+const SESSION_DAYS = 30;
+// Tabelas de dados que carregam tenant_id (usadas na adoção de dados antigos)
+const DATA_TABLES = ['clients', 'orders', 'quotes', 'inventory', 'transactions', 'consignments', 'partners', 'lessons', 'links', 'prompts', 'projects', 'model_files', 'app_settings'];
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
@@ -71,6 +85,123 @@ function requireDb(res) {
   if (!pool) { send(res, 503, { error: 'Banco de dados não configurado (DATABASE_URL)' }); return false; }
   return true;
 }
+// ---------- Auth (Google OAuth + sessão por tenant) ----------
+function parseCookies(req) {
+  const out = {};
+  (req.headers.cookie || '').split(';').forEach((part) => {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  });
+  return out;
+}
+function isSecureReq(req) {
+  return req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted || GOOGLE_REDIRECT_URI.startsWith('https://');
+}
+function cookieHeader(name, value, req, maxAge, path) {
+  let c = name + '=' + encodeURIComponent(value) + '; HttpOnly; Path=' + (path || '/') + '; Max-Age=' + maxAge + '; SameSite=Lax';
+  if (isSecureReq(req)) c += '; Secure';
+  return c;
+}
+function signState() {
+  const rand = crypto.randomBytes(16).toString('hex');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(rand).digest('hex').slice(0, 16);
+  return rand + '.' + sig;
+}
+function verifyState(state) {
+  if (!state || typeof state !== 'string') return false;
+  const parts = state.split('.');
+  if (parts.length !== 2 || parts[1].length !== 16) return false;
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(parts[0]).digest('hex').slice(0, 16);
+  try { return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(parts[1])); } catch (e) { return false; }
+}
+function httpsJson(url, opts) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, opts || {}, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        let data;
+        try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { return reject(new Error('Resposta inválida do Google (HTTP ' + res.statusCode + ')')); }
+        if (res.statusCode >= 400) return reject(new Error((data && (data.error_description || data.error)) || ('Google retornou HTTP ' + res.statusCode)));
+        resolve(data);
+      });
+    });
+    req.on('error', reject);
+    if (opts && opts.body) req.write(opts.body);
+    req.end();
+  });
+}
+// O esquema de auth existe no banco? (cache de 60s; servidor não quebra se a migration não rodou)
+let authCache = { ready: null, at: 0 };
+async function authReady() {
+  if (!pool) return false;
+  const now = Date.now();
+  if (authCache.ready !== null && now - authCache.at < 60000) return authCache.ready;
+  try {
+    const r = await pool.query("SELECT to_regclass('public.tenants') AS t, to_regclass('public.users') AS u, to_regclass('public.sessions') AS s");
+    const c = await pool.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='orders' AND column_name='tenant_id'");
+    const ready = !!(r.rows[0].t && r.rows[0].u && r.rows[0].s) && c.rows.length > 0;
+    authCache = { ready, at: now };
+    return ready;
+  } catch (e) { authCache = { ready: false, at: now }; return false; }
+}
+async function getSession(req) {
+  const token = parseCookies(req).session;
+  if (!token) return null;
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const r = await query('SELECT s.user_id, s.tenant_id, u.name, u.email, u.picture, t.name AS tenant_name FROM sessions s JOIN users u ON u.id=s.user_id JOIN tenants t ON t.id=s.tenant_id WHERE s.token_hash=$1 AND s.expires_at > now()', [hash]);
+  if (!r.rows.length) return null;
+  const row = r.rows[0];
+  return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name } };
+}
+// Exige sessão válida; responde 401/503 e retorna null quando não há. Em sucesso, retorna a sessão.
+async function requireAuth(req, res) {
+  if (!pool) { send(res, 503, { error: 'Banco de dados não configurado (DATABASE_URL)' }); return null; }
+  if (!(await authReady())) { send(res, 503, { error: 'Auth/multi-tenant não instalado no banco — rode db/migrate-auth.sql' }); return null; }
+  const s = await getSession(req);
+  if (!s) { send(res, 401, { error: 'Não autenticado — faça login com o Google' }); return null; }
+  return s;
+}
+async function createSession(client, userId, tenantId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await client.query('INSERT INTO sessions (token_hash, user_id, tenant_id, expires_at) VALUES ($1,$2,$3,$4)', [hash, userId, tenantId, expires]);
+  return { token, expires };
+}
+function slugify(name) {
+  const s = String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return s || 'oficina';
+}
+// Busca o usuário pelo google_sub; se for o primeiro login, cria tenant + usuário owner
+// e adota os dados antigos sem tenant (UPDATE ... WHERE tenant_id IS NULL).
+async function findOrCreateGoogleUser(client, profile) {
+  const sub = String(profile.sub || '');
+  const email = String(profile.email || '').toLowerCase();
+  const name = String(profile.name || email.split('@')[0] || 'Minha oficina');
+  const picture = profile.picture || null;
+  const existing = await client.query('SELECT u.id, u.tenant_id, t.name AS tenant_name FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.google_sub=$1', [sub]);
+  if (existing.rows.length) {
+    await client.query('UPDATE users SET name=$1, picture=$2, email=$3 WHERE id=$4', [name, picture, email, existing.rows[0].id]);
+    return { userId: existing.rows[0].id, tenantId: existing.rows[0].tenant_id, tenantName: existing.rows[0].tenant_name };
+  }
+  let base = slugify(name);
+  let slug = base; let n = 0;
+  for (;;) {
+    const chk = await client.query('SELECT 1 FROM tenants WHERE slug=$1', [slug]);
+    if (!chk.rows.length) break;
+    n += 1; slug = base + '-' + n;
+  }
+  const tr = await client.query('INSERT INTO tenants (name, slug) VALUES ($1,$2) RETURNING id', [name, slug]);
+  const tenantId = tr.rows[0].id;
+  const u = await client.query("INSERT INTO users (tenant_id, google_sub, email, name, picture, role) VALUES ($1,$2,$3,$4,$5,'owner') RETURNING id", [tenantId, sub, email, name, picture]);
+  await client.query('UPDATE tenants SET owner_user_id=$1 WHERE id=$2', [u.rows[0].id, tenantId]);
+  for (const tb of DATA_TABLES) {
+    await client.query('UPDATE ' + tb + ' SET tenant_id=$1 WHERE tenant_id IS NULL', [tenantId]);
+  }
+  return { userId: u.rows[0].id, tenantId, tenantName: name };
+}
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.stl': 'model/stl', '.obj': 'text/plain; charset=utf-8', '.3mf': 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml' };
 const ALLOWED_EXT = ['.stl', '.obj', '.3mf'];
 
@@ -86,17 +217,88 @@ async function handle(req, res) {
     return send(res, 200, { status: 'ok', app: '3dsystem', db, time: new Date().toISOString() });
   }
 
+  // --- Login com Google (OAuth 2.0) ---
+  if (p === '/auth/google' && method === 'GET') {
+    if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) return send(res, 503, 'Login com Google não configurado — defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no .env' , 'text');
+    const state = signState();
+    const authUrl = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: GOOGLE_CLIENT_ID, redirect_uri: GOOGLE_REDIRECT_URI, response_type: 'code',
+      scope: 'openid email profile', access_type: 'online', prompt: 'select_account', state,
+    }).toString();
+    res.writeHead(302, { Location: authUrl, 'Set-Cookie': cookieHeader('oauth_state', state, req, 600, '/auth/google/callback') });
+    return res.end();
+  }
+  if (p === '/auth/google/callback' && method === 'GET') {
+    try {
+      const code = url.searchParams.get('code');
+      const state = url.searchParams.get('state');
+      const stateCookie = parseCookies(req).oauth_state;
+      if (!code) return send(res, 400, 'Login cancelado ou código ausente' , 'text');
+      if (!state || !stateCookie || state !== stateCookie || !verifyState(state)) return send(res, 400, 'State inválido — tente entrar novamente' , 'text');
+      if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) return send(res, 503, 'Login com Google não configurado' , 'text');
+      if (!pool) return send(res, 503, 'Banco de dados não configurado (DATABASE_URL)' , 'text');
+      if (!(await authReady())) return send(res, 503, 'Auth/multi-tenant não instalado no banco — rode db/migrate-auth.sql' , 'text');
+      const tokens = await httpsJson('https://oauth2.googleapis.com/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code, client_id: GOOGLE_CLIENT_ID, client_secret: GOOGLE_CLIENT_SECRET, redirect_uri: GOOGLE_REDIRECT_URI, grant_type: 'authorization_code' }).toString(),
+      });
+      if (!tokens.access_token) return send(res, 500, 'Google não retornou access_token' , 'text');
+      const profile = await httpsJson('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + tokens.access_token } });
+      if (!profile.sub || !profile.email) return send(res, 500, 'Google não retornou perfil (sub/email)' , 'text');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const who = await findOrCreateGoogleUser(client, profile);
+        const sess = await createSession(client, who.userId, who.tenantId);
+        await client.query('COMMIT');
+        res.writeHead(302, {
+          Location: '/',
+          'Set-Cookie': [
+            cookieHeader('session', sess.token, req, SESSION_DAYS * 24 * 60 * 60, '/'),
+            cookieHeader('oauth_state', '', req, 0, '/auth/google/callback'),
+          ],
+        });
+        return res.end();
+      } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+    } catch (e) { return send(res, 500, 'Falha no login com Google: ' + e.message , 'text'); }
+  }
+  if (p === '/api/auth/me' && method === 'GET') {
+    if (!pool) return send(res, 503, { error: 'Banco de dados não configurado (DATABASE_URL)' });
+    if (!(await authReady())) return send(res, 503, { error: 'Auth/multi-tenant não instalado no banco — rode db/migrate-auth.sql' });
+    const s = await getSession(req);
+    if (!s) return send(res, 401, { error: 'Não autenticado' });
+    return send(res, 200, { user: s.user, tenant: s.tenant });
+  }
+  if (p === '/api/auth/logout' && method === 'POST') {
+    try {
+      const token = parseCookies(req).session;
+      if (token && pool && (await authReady())) {
+        await query('DELETE FROM sessions WHERE token_hash=$1', [crypto.createHash('sha256').update(token).digest('hex')]);
+      }
+    } catch (e) { /* logout é idempotente: limpar o cookie mesmo assim */ }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Set-Cookie': cookieHeader('session', '', req, 0, '/') });
+    return res.end(JSON.stringify({ logged_out: true }));
+  }
+
+  // --- Guarda: todas as rotas /api/* exigem sessão, exceto /api/health, /api/auth/me e /api/auth/logout ---
+  if (p.startsWith('/api/') && p !== '/api/health' && p !== '/api/auth/me' && p !== '/api/auth/logout') {
+    const s = await requireAuth(req, res);
+    if (!s) return;
+    req.session = s;
+  }
+
   // --- Dashboard ---
   if (p === '/api/dashboard' && method === 'GET') {
     if (!requireDb(res)) return;
+    const tid = req.session.tenantId;
     try {
       const [o, t, inv, c] = await Promise.all([
-        query("SELECT count(*)::int AS n FROM orders WHERE status IN ('em_andamento','pendente')"),
-        query("SELECT coalesce(sum(amount),0)::float AS total FROM transactions WHERE kind='receita' AND date_trunc('month', created_at)=date_trunc('month', now())"),
-        query("SELECT count(*)::int AS n FROM inventory WHERE quantity <= min_quantity"),
-        query("SELECT count(*)::int AS n FROM orders WHERE due_date < CURRENT_DATE AND status IN ('em_andamento','pendente')"),
+        query("SELECT count(*)::int AS n FROM orders WHERE tenant_id=$1 AND status IN ('em_andamento','pendente')", [tid]),
+        query("SELECT coalesce(sum(amount),0)::float AS total FROM transactions WHERE tenant_id=$1 AND kind='receita' AND date_trunc('month', created_at)=date_trunc('month', now())", [tid]),
+        query("SELECT count(*)::int AS n FROM inventory WHERE tenant_id=$1 AND quantity <= min_quantity", [tid]),
+        query("SELECT count(*)::int AS n FROM orders WHERE tenant_id=$1 AND due_date < CURRENT_DATE AND status IN ('em_andamento','pendente')", [tid]),
       ]);
-      const recent = await query('SELECT id, title, status, due_date, price FROM orders ORDER BY created_at DESC LIMIT 10');
+      const recent = await query('SELECT id, title, status, due_date, price FROM orders WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 10', [tid]);
       return send(res, 200, { active_orders: o.rows[0].n, month_revenue: t.rows[0].total, low_stock: inv.rows[0].n, overdue: c.rows[0].n, recent_orders: recent.rows });
     } catch (e) { return send(res, 500, { error: e.message }); }
   }
@@ -109,15 +311,16 @@ async function handle(req, res) {
     if (!requireDb(res)) return;
     const spec = TABLES[table];
     const id = crud[2];
+    const tid = req.session.tenantId;
     try {
       if (method === 'GET' && !id) {
         const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 100)));
-        const r = await query(`SELECT ${spec.read.join(',')} FROM ${table} ORDER BY created_at DESC LIMIT $1`, [limit]);
+        const r = await query(`SELECT ${spec.read.join(',')} FROM ${table} WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT $2`, [tid, limit]);
         return send(res, 200, r.rows);
       }
       if (method === 'GET' && id) {
         if (!isInt(id)) return send(res, 400, { error: 'id inválido' });
-        const r = await query(`SELECT ${spec.read.join(',')} FROM ${table} WHERE id=$1`, [id]);
+        const r = await query(`SELECT ${spec.read.join(',')} FROM ${table} WHERE id=$1 AND tenant_id=$2`, [id, tid]);
         if (!r.rows.length) return send(res, 404, { error: 'Não encontrado' });
         return send(res, 200, r.rows[0]);
       }
@@ -127,7 +330,7 @@ async function handle(req, res) {
         if (!Object.keys(data).length) return send(res, 400, { error: 'Nenhum campo válido' });
         const keys = Object.keys(data);
         const vals = keys.map((k) => data[k]);
-        const r = await query(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map((_, i) => '$' + (i + 1)).join(',')}) RETURNING ${spec.read.join(',')}`, vals);
+        const r = await query(`INSERT INTO ${table} (${keys.join(',')},tenant_id) VALUES (${keys.map((_, i) => '$' + (i + 1)).join(',')},$${keys.length + 1}) RETURNING ${spec.read.join(',')}`, [...vals, tid]);
         return send(res, 201, r.rows[0]);
       }
       if ((method === 'PUT' || method === 'PATCH') && id) {
@@ -137,13 +340,13 @@ async function handle(req, res) {
         if (!Object.keys(data).length) return send(res, 400, { error: 'Nenhum campo válido' });
         const keys = Object.keys(data);
         const vals = keys.map((k) => data[k]);
-        const r = await query(`UPDATE ${table} SET ${keys.map((k, i) => k + '=$' + (i + 1)).join(',')} WHERE id=$${keys.length + 1} RETURNING ${spec.read.join(',')}`, [...vals, id]);
+        const r = await query(`UPDATE ${table} SET ${keys.map((k, i) => k + '=$' + (i + 1)).join(',')} WHERE id=$${keys.length + 1} AND tenant_id=$${keys.length + 2} RETURNING ${spec.read.join(',')}`, [...vals, id, tid]);
         if (!r.rows.length) return send(res, 404, { error: 'Não encontrado' });
         return send(res, 200, r.rows[0]);
       }
       if (method === 'DELETE' && id) {
         if (!isInt(id)) return send(res, 400, { error: 'id inválido' });
-        const r = await query(`DELETE FROM ${table} WHERE id=$1 RETURNING id`, [id]);
+        const r = await query(`DELETE FROM ${table} WHERE id=$1 AND tenant_id=$2 RETURNING id`, [id, tid]);
         if (!r.rows.length) return send(res, 404, { error: 'Não encontrado' });
         return send(res, 200, { deleted: true, id: Number(id) });
       }
@@ -154,9 +357,10 @@ async function handle(req, res) {
   // --- Configurações (chave/valor) ---
   if (p === '/api/settings') {
     if (!requireDb(res)) return;
+    const tid = req.session.tenantId;
     try {
       if (method === 'GET') {
-        const r = await query('SELECT key, value FROM app_settings ORDER BY key');
+        const r = await query('SELECT key, value FROM app_settings WHERE tenant_id=$1 ORDER BY key', [tid]);
         const obj = {}; r.rows.forEach((row) => { obj[row.key] = row.value; });
         return send(res, 200, obj);
       }
@@ -164,8 +368,10 @@ async function handle(req, res) {
         const body = JSON.parse((await readBody(req, 256 * 1024)).toString('utf8') || '{}');
         for (const [k, v] of Object.entries(body)) {
           if (!/^[a-z0-9_]{1,64}$/.test(k)) continue;
-          await query("INSERT INTO app_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [k, String(v)]);
+          await query("INSERT INTO app_settings (tenant_id, key, value) VALUES ($1,$2,$3) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value", [tid, k, String(v)]);
         }
+        // Nome da oficina editável em Configurações: mantém o nome do tenant em sincronia.
+        if (body.workshop_name) await query('UPDATE tenants SET name=$1 WHERE id=$2', [String(body.workshop_name), tid]);
         return send(res, 200, { saved: true });
       }
       return send(res, 405, { error: 'Método não permitido' });
@@ -176,7 +382,7 @@ async function handle(req, res) {
   if (p === '/api/files' && method === 'GET') {
     if (!requireDb(res)) return;
     try {
-      const r = await query('SELECT id, name, original_name, mime, size_bytes, kind, created_at FROM model_files ORDER BY created_at DESC LIMIT 200');
+      const r = await query('SELECT id, name, original_name, mime, size_bytes, kind, created_at FROM model_files WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200', [req.session.tenantId]);
       return send(res, 200, r.rows);
     } catch (e) { return send(res, 500, { error: e.message }); }
   }
@@ -191,7 +397,7 @@ async function handle(req, res) {
       const stored = Date.now() + '-' + crypto.randomBytes(6).toString('hex') + ext;
       fs.writeFileSync(path.join(UPLOAD_DIR, stored), buf);
       if (pool) {
-        const r = await query('INSERT INTO model_files (name, original_name, mime, size_bytes, kind) VALUES ($1,$2,$3,$4,$5) RETURNING id, name, original_name, mime, size_bytes, kind, created_at', [stored, filename, req.headers['content-type'] || 'application/octet-stream', buf.length, req.headers['x-kind'] || 'upload']);
+        const r = await query('INSERT INTO model_files (name, original_name, mime, size_bytes, kind, tenant_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, name, original_name, mime, size_bytes, kind, created_at', [stored, filename, req.headers['content-type'] || 'application/octet-stream', buf.length, req.headers['x-kind'] || 'upload', req.session.tenantId]);
         return send(res, 201, r.rows[0]);
       }
       return send(res, 201, { name: stored, original_name: filename, size_bytes: buf.length });
@@ -202,7 +408,7 @@ async function handle(req, res) {
     const fid = fileMatch[1];
     if (!requireDb(res)) return;
     try {
-      const r = await query('SELECT * FROM model_files WHERE id=$1', [fid]);
+      const r = await query('SELECT * FROM model_files WHERE id=$1 AND tenant_id=$2', [fid, req.session.tenantId]);
       if (!r.rows.length) return send(res, 404, { error: 'Arquivo não encontrado' });
       const row = r.rows[0];
       const filePath = path.join(UPLOAD_DIR, path.basename(row.name));
@@ -212,7 +418,7 @@ async function handle(req, res) {
         return fs.createReadStream(filePath).pipe(res);
       }
       if (method === 'DELETE') {
-        await query('DELETE FROM model_files WHERE id=$1', [fid]);
+        await query('DELETE FROM model_files WHERE id=$1 AND tenant_id=$2', [fid, req.session.tenantId]);
         if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
         return send(res, 200, { deleted: true, id: Number(fid) });
       }
@@ -225,7 +431,7 @@ async function handle(req, res) {
     let filePath = path.join(PUBLIC_DIR, p === '/' ? 'index.html' : decodeURIComponent(p));
     if (!filePath.startsWith(PUBLIC_DIR)) return send(res, 403, { error: 'Proibido' });
     if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) filePath = path.join(filePath, 'index.html');
-    if (!fs.existsSync(filePath)) return send(res, 404, { error: 'Não encontrado' }, 'text');
+    if (!fs.existsSync(filePath)) return send(res, 404, 'Não encontrado' , 'text');
     res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
     return fs.createReadStream(filePath).pipe(res);
   }
