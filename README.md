@@ -30,6 +30,19 @@ O dashboard (`/app.html`) tem botão ☀️/🌙 no topo. O tema é salvo em `lo
 - **Tela de pagamento (modal em `public/app.html`):** título "Assine o Plano Pago", 3 períodos selecionáveis (Mensal R$ 19,90/mês, Semestral R$ 107,90 com 10% OFF, Anual R$ 199,00 com 17% OFF, com o total de cada opção e o parcelamento em até 21x no cartão), lista de vantagens do Plano Pago e formas de pagamento Pix (QR code / copia e cola no app do banco) e Cartão de crédito em até 21x. Funciona em tema claro e escuro.
 - **Checkout/pagamento ainda não conectado:** a tela de pagamento não coleta dados de cartão (não há nenhum campo de número de cartão/CVV) e o botão "Assinar Plano Pago" só exibe o aviso de que o checkout ainda não está conectado e que o próximo passo é ligar um gateway de pagamento. Não há gateway, chave Pix, link de pagamento nem cobrança — a escolha do gateway é o próximo passo.
 
+## Perfil do usuário (Meu perfil)
+
+No menu do dashboard, em **Meu perfil** (também acessível por `public/app.html`, seção `s-perfil`):
+
+- **Foto:** o Google já devolve uma foto no login, mas dá para cadastrar outra — botão **Trocar foto** (PNG, JPEG ou WebP, no máximo 2 MB), com pré-visualização imediata antes de salvar. A foto cadastrada aparece grande no perfil e pequena no avatar da topbar, com prioridade sobre a foto do Google. O botão **Remover foto** apaga a foto cadastrada e volta a usar a foto do Google.
+- **Nome:** nome de exibição (editável; o login do Google preenche com o nome da conta na primeira entrada).
+- **E-mail:** vem da conta Google, somente leitura — não pode ser alterado por aqui.
+- **Telefone / WhatsApp:** o Google **não** devolve telefone no login, por isso o campo é cadastrado aqui, com máscara `(00) 00000-0000`. No banco ficam só os dígitos (no máximo 15).
+- **Nome da oficina:** edita o nome do tenant (a oficina da conta) e fica em sincronia com Configurações.
+- **Plano atual:** selo com o plano do tenant (Grátis ou Pago).
+
+No servidor: `GET /api/profile` (lê o perfil), `PUT /api/profile` (atualiza nome, telefone e nome da oficina), `POST /api/profile/photo` (envia a foto como base64 `data:image/...`, valida tipo e tamanho e salva em `uploads/` como `profile-<userId>-<timestamp>.ext`), `DELETE /api/profile/photo` (remove a foto cadastrada). Todas exigem sessão e só mexem no usuário/tenant logado. A foto é servida em `GET /uploads/<arquivo>`, só para arquivos de perfil (`profile-*`), sem expor outros arquivos. No banco: `users.phone` e `users.photo_path` — criados por `db/migrate-profile.sql` (idempotente; rode na VPS) e já presentes em `db/init.sql` para bancos novos.
+
 ## O que tem
 
 - **Dashboard:** pedidos ativos, receita do mês, estoque baixo, atrasados, gráfico e pedidos recentes.
