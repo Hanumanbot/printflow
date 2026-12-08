@@ -52,6 +52,22 @@ const TABLES = {
   app_settings: { cols: ['key','value'], read: ['id','key','value','created_at'] },
 };
 const FINANCE_ALIAS = { finance: 'transactions' };
+// ---------- Planos (sem checkout/pagamento ainda) ----------
+// free: R$ 0 para sempre. paid: R$ 19,90/mês, semestral R$ 107,90 (10% OFF), anual R$ 199,00 (17% OFF).
+// O pagamento do Plano Pago ainda não existe — o gate no front é suave (aviso, sem bloquear o uso).
+const PLANS = {
+  free: {
+    id: 'free', name: 'Grátis para sempre', price_monthly: 0, currency: 'BRL',
+    features: ['Pedidos em andamento', 'Pedidos finalizados', 'Estoque', 'Financeiro', 'Pagamento no PIX ou em até 21x no cartão de crédito'],
+  },
+  paid: {
+    id: 'paid', name: 'Plano Pago', price_monthly: 19.90, currency: 'BRL',
+    billing: { monthly: 19.90, semiannual: 107.90, annual: 199.00 },
+    discount: { semiannual: '10% OFF', annual: '17% OFF' },
+    features: ['Tudo do plano grátis', 'Todas as funções disponibilizadas', 'Taxas de cartão menores', 'Planos com antecipação e sem antecipação'],
+  },
+};
+
 
 function tableOf(name) {
   if (TABLES[name]) return name;
@@ -140,7 +156,8 @@ async function authReady() {
   try {
     const r = await pool.query("SELECT to_regclass('public.tenants') AS t, to_regclass('public.users') AS u, to_regclass('public.sessions') AS s");
     const c = await pool.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='orders' AND column_name='tenant_id'");
-    const ready = !!(r.rows[0].t && r.rows[0].u && r.rows[0].s) && c.rows.length > 0;
+    const cp = await pool.query("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='tenants' AND column_name='plan'");
+    const ready = !!(r.rows[0].t && r.rows[0].u && r.rows[0].s) && c.rows.length > 0 && cp.rows.length > 0;
     authCache = { ready, at: now };
     return ready;
   } catch (e) { authCache = { ready: false, at: now }; return false; }
@@ -149,10 +166,10 @@ async function getSession(req) {
   const token = parseCookies(req).session;
   if (!token) return null;
   const hash = crypto.createHash('sha256').update(token).digest('hex');
-  const r = await query('SELECT s.user_id, s.tenant_id, u.name, u.email, u.picture, t.name AS tenant_name FROM sessions s JOIN users u ON u.id=s.user_id JOIN tenants t ON t.id=s.tenant_id WHERE s.token_hash=$1 AND s.expires_at > now()', [hash]);
+  const r = await query('SELECT s.user_id, s.tenant_id, u.name, u.email, u.picture, t.name AS tenant_name, t.plan AS tenant_plan FROM sessions s JOIN users u ON u.id=s.user_id JOIN tenants t ON t.id=s.tenant_id WHERE s.token_hash=$1 AND s.expires_at > now()', [hash]);
   if (!r.rows.length) return null;
   const row = r.rows[0];
-  return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name } };
+  return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name, plan: row.tenant_plan || 'free' } };
 }
 // Exige sessão válida; responde 401/503 e retorna null quando não há. Em sucesso, retorna a sessão.
 async function requireAuth(req, res) {
@@ -252,7 +269,7 @@ async function handle(req, res) {
         const sess = await createSession(client, who.userId, who.tenantId);
         await client.query('COMMIT');
         res.writeHead(302, {
-          Location: '/',
+          Location: '/app.html',
           'Set-Cookie': [
             cookieHeader('session', sess.token, req, SESSION_DAYS * 24 * 60 * 60, '/'),
             cookieHeader('oauth_state', '', req, 0, '/auth/google/callback'),
@@ -261,6 +278,9 @@ async function handle(req, res) {
         return res.end();
       } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
     } catch (e) { return send(res, 500, 'Falha no login com Google: ' + e.message , 'text'); }
+  }
+  if (p === '/api/plans' && method === 'GET') {
+    return send(res, 200, { plans: [PLANS.free, PLANS.paid] });
   }
   if (p === '/api/auth/me' && method === 'GET') {
     if (!pool) return send(res, 503, { error: 'Banco de dados não configurado (DATABASE_URL)' });
@@ -281,7 +301,7 @@ async function handle(req, res) {
   }
 
   // --- Guarda: todas as rotas /api/* exigem sessão, exceto /api/health, /api/auth/me e /api/auth/logout ---
-  if (p.startsWith('/api/') && p !== '/api/health' && p !== '/api/auth/me' && p !== '/api/auth/logout') {
+  if (p.startsWith('/api/') && p !== '/api/health' && p !== '/api/plans' && p !== '/api/auth/me' && p !== '/api/auth/logout') {
     const s = await requireAuth(req, res);
     if (!s) return;
     req.session = s;
