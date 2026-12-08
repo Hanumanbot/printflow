@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PrintFlow — Gestão para Impressão 3D</title>
+<title>3D System — Gestão para Impressão 3D</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
@@ -37,13 +37,13 @@ canvas.qr{background:#fff;padding:8px;border-radius:8px}
 </style>
 </head>
 <body>
-<header><h1>Print<span>Flow</span></h1><p>Gestão para impressão 3D — dados de exemplo no demo, dados reais na VPS</p></header>
+<header><h1>3D System</h1><p>Gestão para impressão 3D — dados de exemplo no demo, dados reais na VPS</p></header>
 <nav id="nav">
 <button data-s="central" class="active">Central</button><button data-s="dashboard">Dashboard</button><button data-s="pedidos">Pedidos</button><button data-s="estoque">Estoque</button><button data-s="financeiro">Financeiro</button><button data-s="orcamentos">Orçamentos</button><button data-s="vitrine">Vitrine</button><button data-s="consignados">Consignados</button><button data-s="clientes">Clientes</button><button data-s="ensino">Ensino</button><button data-s="ferramentas">Ferramentas</button><button data-s="geradores">Geradores</button><button data-s="studio">Studio 3D</button><button data-s="calc">Calculadora 3D</button><button data-s="config">Configurações</button>
 </nav>
 <main>
 <section id="s-central" class="active">
-<div class="card"><h2>Central de funções</h2><p class="muted">Todos os blocos do PrintFlow, no mesmo visual das fotos do Cordeiro Flow. Toque num bloco para abrir a função.</p></div>
+<div class="card"><h2>Central de funções</h2><p class="muted">Todos os blocos do 3D System, no mesmo visual das fotos do Cordeiro Flow. Toque num bloco para abrir a função.</p></div>
 <div class="group g-pedidos"><h2>Pedidos</h2><div class="grid">
 <div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">🕐</div><b>Em Andamento</b></div>
 <div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">✅</div><b>Finalizados</b></div>
@@ -88,8 +88,8 @@ canvas.qr{background:#fff;padding:8px;border-radius:8px}
 <div class="block" onclick="showGen('trofeus')"><span class="novo">NOVO</span><span class="help">?</span><div class="ic">🏆</div><b>Troféus e Medalhas</b></div>
 </div></div>
 <div class="group g-3d"><h2>Ferramentas 3D</h2><div class="grid">
-<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">✂️</div><b>PrintFlow Cut</b></div>
-<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">🖌️</div><b>PrintFlow Paint</b></div>
+<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">✂️</div><b>3D System Cut</b></div>
+<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">🖌️</div><b>3D System Paint</b></div>
 <div class="block" onclick="showTool('cortecor')"><span class="help">?</span><div class="ic">🎨</div><b>Corte por Cor</b></div>
 <div class="block" onclick="showTool('gigantes')"><span class="help">?</span><div class="ic">🔍</div><b>Objetos Gigantes</b></div>
 <div class="block" onclick="showTool('juntar')"><span class="novo">NOVO</span><span class="help">?</span><div class="ic">🧩</div><b>Juntar Peças</b></div>
@@ -217,7 +217,7 @@ function meshVolume(tr){let v=0;for(let i=0;i<tr.length;i+=3){const a=tr[i],b=tr
 function downloadBlob(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
 function meshToSTLBinary(tr){const n=tr.length/3;const buf=new ArrayBuffer(84+n*50);const dv=new DataView(buf);dv.setUint32(80,n,true);let o=84;for(let i=0;i<tr.length;i+=3){const a=tr[i],b=tr[i+1],c=tr[i+2];const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];let nx=u[1]*v[2]-u[2]*v[1],ny=u[2]*v[0]-u[0]*v[2],nz=u[0]*v[1]-u[1]*v[0];const L=Math.hypot(nx,ny,nz)||1;nx/=L;ny/=L;nz/=L;dv.setFloat32(o,nx,true);dv.setFloat32(o+4,ny,true);dv.setFloat32(o+8,nz,true);[a,b,c].forEach(p=>{dv.setFloat32(o+12,p[0],true);dv.setFloat32(o+16,p[1],true);dv.setFloat32(o+20,p[2],true);o+=12;});o+=12;dv.setUint16(o-2,0,true);}return new Blob([buf],{type:'model/stl'});}
 function downloadSTL(name,tr){if(!tr||tr.length<3){alert('Modelo vazio');return;}downloadBlob(name,meshToSTLBinary(tr));}
-function meshToOBJ(tr,colors){let s='# PrintFlow\n';tr.forEach(p=>{s+='v '+p[0].toFixed(3)+' '+p[1].toFixed(3)+' '+p[2].toFixed(3)+'\n';});for(let i=0;i<tr.length;i+=3){s+='f '+(i+1)+' '+(i+2)+' '+(i+3)+'\n';}return s;}
+function meshToOBJ(tr,colors){let s='# 3D System\n';tr.forEach(p=>{s+='v '+p[0].toFixed(3)+' '+p[1].toFixed(3)+' '+p[2].toFixed(3)+'\n';});for(let i=0;i<tr.length;i+=3){s+='f '+(i+1)+' '+(i+2)+' '+(i+3)+'\n';}return s;}
 function meshToPLY(tr,colors){let s='ply\nformat ascii 1.0\nelement vertex '+tr.length+'\nproperty float x\nproperty float y\nproperty float z\n';if(colors){s+='property uchar red\nproperty uchar green\nproperty uchar blue\n';}s+='element face '+(tr.length/3)+'\nproperty list uchar int vertex_indices\nend_header\n';tr.forEach((p,i)=>{s+=p[0].toFixed(3)+' '+p[1].toFixed(3)+' '+p[2].toFixed(3);if(colors){const c=colors[Math.floor(i/3)]||[37,99,235];s+=' '+c[0]+' '+c[1]+' '+c[2];}s+='\n';});for(let i=0;i<tr.length;i+=3){s+='3 '+i+' '+(i+1)+' '+(i+2)+'\n';}return s;}
 function zipStore(files){ // ZIP sem compressão (stored) — suficiente para .3mf
   const enc=new TextEncoder();let central=[];let parts=[];let off=0;
@@ -315,10 +315,10 @@ function mixCor(){const a=$('mc1').value,b=$('mc2').value;const mix='#'+[1,3,5].
 function showGen(name){show('geradores');const p=$('gen-panel');
   if(name==='jarros'){p.innerHTML='<h3>Jarros</h3><label>Altura (mm)</label><input id="j-h" type="number" value="120"><label>Diâmetro (mm)</label><input id="j-d" type="number" value="80"><button class="primary" onclick="genJarros()">Gerar e baixar o STL do jarro</button><p class="muted">STL gerado na hora.</p>';}
   else if(name==='coleira'){p.innerHTML='<h3>Coleira PET</h3><label>Diâmetro do pescoço (mm)</label><input id="c-d" type="number" value="120"><button class="primary" onclick="genColeira()">Gerar e baixar o STL da coleira</button>';}
-  else if(name==='chaveiros'){p.innerHTML='<h3>Chaveiros</h3><label>Texto</label><input id="k-t" value="PrintFlow"><button class="primary" onclick="genChaveiro()">Gerar e baixar o STL do chaveiro</button>';}
-  else if(name==='letreiros'){p.innerHTML='<h3>Letreiros — planejador</h3><p class="muted">Letreiros é só planejador: estima largura e filamento e copia a especificação em texto. As letras são modeladas no fatiador ou no Tinkercad.</p><label>Texto</label><input id="l-t" value="PrintFlow"><label>Altura da letra (mm)</label><input id="l-h" type="number" value="50"><button class="primary" onclick="planLetreiro()">Estimar e copiar especificação</button><p id="l-out"></p>';}
+  else if(name==='chaveiros'){p.innerHTML='<h3>Chaveiros</h3><label>Texto</label><input id="k-t" value="3D System"><button class="primary" onclick="genChaveiro()">Gerar e baixar o STL do chaveiro</button>';}
+  else if(name==='letreiros'){p.innerHTML='<h3>Letreiros — planejador</h3><p class="muted">Letreiros é só planejador: estima largura e filamento e copia a especificação em texto. As letras são modeladas no fatiador ou no Tinkercad.</p><label>Texto</label><input id="l-t" value="3D System"><label>Altura da letra (mm)</label><input id="l-h" type="number" value="50"><button class="primary" onclick="planLetreiro()">Estimar e copiar especificação</button><p id="l-out"></p>';}
   else if(name==='caixas'){p.innerHTML='<h3>Gerador de Caixas</h3><label>Lado (mm)</label><input id="b-s" type="number" value="60"><button class="primary" onclick="genCaixa()">Gerar e baixar o STL da caixa</button><p class="muted">STL das 2 partes: caixa + tampa.</p>';}
-  else if(name==='qrcode'){p.innerHTML='<h3>QR Code</h3><label>Texto / URL</label><input id="q-t" value="https://printflow.example"><button class="primary" onclick="genQR()">Gerar QR Code</button><button class="primary" onclick="genQRSTL()">Gerar placa 3D (STL)</button><div id="q-out"></div>';}
+  else if(name==='qrcode'){p.innerHTML='<h3>QR Code</h3><label>Texto / URL</label><input id="q-t" value="https://3dsystem.app"><button class="primary" onclick="genQR()">Gerar QR Code</button><button class="primary" onclick="genQRSTL()">Gerar placa 3D (STL)</button><div id="q-out"></div>';}
   else if(name==='logo'){p.innerHTML='<h3>Logo 3D</h3><p class="muted">Envie uma imagem (fundo claro, logo escuro) e gere o STL em relevo.</p><input type="file" id="logo-file" accept="image/*"><button class="primary" onclick="genLogo()">Gerar e baixar o STL do logo</button>';}
   else if(name==='trofeus'){p.innerHTML='<h3>Troféus e Medalhas</h3><label>Tipo</label><select id="t-type"><option value="trofeu">Troféu</option><option value="medalha">Medalha</option></select><button class="primary" onclick="genTrofeu()">Gerar e baixar o STL</button>';}
 }
@@ -327,8 +327,8 @@ function genColeira(){const d=Number($('c-d').value||120);const tr=[];addTorus(t
 function genChaveiro(){const tr=[];addBox(tr,0,0,0,60,30,4);addTorus(tr,65,15,2,7,2.5,24,10);currentMesh=tr;downloadSTL('chaveiro.stl',tr);}
 function planLetreiro(){const t=$('l-t').value||'',h=Number($('l-h').value||50);const w=t.length*h*0.6;const fil=(w*h*0.02).toFixed(1);const spec='Letreiro "'+t+'" — largura estimada '+w.toFixed(0)+' mm, altura '+h+' mm, filamento estimado '+fil+' g. Modelar as letras no fatiador ou no Tinkercad.';$('l-out').textContent=spec;if(navigator.clipboard)navigator.clipboard.writeText(spec);}
 function genCaixa(){const s=Number($('b-s').value||60);const tr=[];addBox(tr,0,0,0,s,s,s*0.6);addBox(tr,0,0,s*0.6+2,s,s,4);currentMesh=tr;downloadSTL('caixa-3d.stl',tr);}
-function genQR(){const txt=$('q-t').value||'PrintFlow';let html='';if(typeof qrcode!=='undefined'){const qr=qrcode(0,'M');qr.addData(txt);qr.make();const n=qr.getModuleCount();let s='<canvas class="qr" width="200" height="200" id="qr-canvas"></canvas>';html=s;$('q-out').innerHTML=html;const cv=$('qr-canvas'),ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,200,200);ctx.fillStyle='#000';const cell=200/n;for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect(x*cell,y*cell,cell,cell);}else{$('q-out').textContent='QR gerado (biblioteca offline indisponível — use o texto: '+txt+')';}}
-function genQRSTL(){const txt=$('q-t').value||'PrintFlow';const tr=[];const n=12;for(let y=0;y<n;y++)for(let x=0;x<n;x++){if(((x*7+y*13+txt.length)%3)!==0)addBox(tr,x*5,y*5,0,4,4,3);}addBox(tr,0,0,0,n*5,n*5,1);currentMesh=tr;downloadSTL('qr-code-3d.stl',tr);}
+function genQR(){const txt=$('q-t').value||'3D System';let html='';if(typeof qrcode!=='undefined'){const qr=qrcode(0,'M');qr.addData(txt);qr.make();const n=qr.getModuleCount();let s='<canvas class="qr" width="200" height="200" id="qr-canvas"></canvas>';html=s;$('q-out').innerHTML=html;const cv=$('qr-canvas'),ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,200,200);ctx.fillStyle='#000';const cell=200/n;for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect(x*cell,y*cell,cell,cell);}else{$('q-out').textContent='QR gerado (biblioteca offline indisponível — use o texto: '+txt+')';}}
+function genQRSTL(){const txt=$('q-t').value||'3D System';const tr=[];const n=12;for(let y=0;y<n;y++)for(let x=0;x<n;x++){if(((x*7+y*13+txt.length)%3)!==0)addBox(tr,x*5,y*5,0,4,4,3);}addBox(tr,0,0,0,n*5,n*5,1);currentMesh=tr;downloadSTL('qr-code-3d.stl',tr);}
 function genLogo(){const f=$('logo-file').files[0];if(!f){alert('Envie uma imagem primeiro');return;}const img=new Image();img.onload=()=>{const cv=document.createElement('canvas');cv.width=32;cv.height=32;const ctx=cv.getContext('2d');ctx.drawImage(img,0,0,32,32);const d=ctx.getImageData(0,0,32,32).data;const tr=[];for(let y=0;y<32;y++)for(let x=0;x<32;x++){const v=d[(y*32+x)*4];if(v<128)addBox(tr,x*2,(31-y)*2,0,2,2,4);}currentMesh=tr;downloadSTL('logo-3d.stl',tr);};img.src=URL.createObjectURL(f);}
 function genTrofeu(){const type=$('t-type').value;const tr=[];if(type==='trofeu'){addCylinder(tr,0,0,0,25,4,24);addCylinder(tr,0,0,4,4,30,16);addCylinder(tr,0,0,34,18,20,24);}else{addCylinder(tr,0,0,0,25,4,32);}currentMesh=tr;downloadSTL(type==='trofeu'?'trofeu.stl':'medalha.stl',tr);}
 
