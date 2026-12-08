@@ -4,43 +4,179 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D System — Gestão para Impressão 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#070b16;color:#e8eefc}
-header{padding:16px 20px;background:#0b1226;border-bottom:1px solid #1e2a4a;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-header h1{margin:0;font-size:22px}header h1 span{color:#38bdf8}header p{margin:0;color:#94a3b8;font-size:13px}
-nav{display:flex;gap:8px;padding:10px 20px;overflow-x:auto;background:#0a0f20;border-bottom:1px solid #1e2a4a;position:sticky;top:0;z-index:5}
-nav button{background:#111a33;color:#dbeafe;border:1px solid #24365e;border-radius:999px;padding:8px 14px;cursor:pointer;white-space:nowrap}
-nav button.active{background:#2563eb;border-color:#2563eb;color:#fff}
-main{padding:20px;max-width:1100px;margin:0 auto}
-section{display:none}section.active{display:block}
-.card{background:#0f172e;border:1px solid #1e2a4a;border-radius:14px;padding:16px;margin:12px 0}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.kpi{background:#0f172e;border:1px solid #1e2a4a;border-radius:12px;padding:14px}.kpi b{font-size:24px;display:block}.kpi span{color:#94a3b8;font-size:13px}
-.group{border-radius:16px;padding:14px;margin:16px 0;border:1px solid #24365e}
-.group h2{margin:4px 0 12px;font-size:15px;letter-spacing:.08em;text-transform:uppercase}
-.g-pedidos{background:linear-gradient(180deg,#0b1e3a,#0b1226)}.g-gestao{background:linear-gradient(180deg,#06281e,#0b1226)}.g-ensino{background:linear-gradient(180deg,#33260a,#0b1226)}.g-ferramentas{background:linear-gradient(180deg,#2a0f3d,#0b1226)}.g-gerador{background:linear-gradient(180deg,#0a2e2e,#0b1226)}.g-3d{background:linear-gradient(180deg,#3d0f1e,#0b1226)}.g-config{background:linear-gradient(180deg,#1a2436,#0b1226)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.block{background:#0b1226cc;border:1px solid #24365e;border-radius:12px;padding:14px 10px;text-align:center;cursor:pointer;position:relative}
-.block:hover{border-color:#38bdf8}.block .ic{font-size:28px}.block b{display:block;margin-top:6px;font-size:14px}.block small{color:#94a3b8}
-.novo{position:absolute;top:6px;left:6px;background:#facc15;color:#111;font-size:10px;font-weight:700;border-radius:999px;padding:2px 7px}
-.help{position:absolute;top:6px;right:6px;color:#60a5fa;border:1px solid #60a5fa;border-radius:50%;width:18px;height:18px;font-size:11px;line-height:16px}
-input,select,textarea,button{font:inherit}input,select,textarea{background:#0b1226;color:#e8eefc;border:1px solid #334155;border-radius:8px;padding:8px;margin:4px 0;width:100%}
-button.primary{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:10px 14px;cursor:pointer;margin:4px 4px 4px 0}
-button.ghost{background:#1e293b;color:#e8eefc;border:1px solid #334155;border-radius:8px;padding:9px 12px;cursor:pointer;margin:4px 4px 4px 0}
-table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #1e2a4a;padding:8px;text-align:left;font-size:14px}
-#viewer{width:100%;height:320px;background:#020617;border:1px solid #24365e;border-radius:12px}
-label{font-size:13px;color:#94a3b8}.muted{color:#94a3b8;font-size:13px}.ok{color:#4ade80}.warn{color:#facc15}
-canvas.qr{background:#fff;padding:8px;border-radius:8px}
+  :root{
+    --bg:#eceef0; --surface:#ffffff; --surface-2:#f4f5f6; --ink:#17191d; --ink-2:#4c525b; --ink-3:#878e99;
+    --line:#dde0e4; --accent:#e4570d; --accent-ink:#c24a08; --accent-soft:#fdeee3;
+    --teal:#0d7a66; --teal-soft:#e2f2ee; --amber:#b97e0a; --amber-soft:#fdf3da;
+    --red:#c23325; --red-soft:#fbe9e6; --blue:#2563a8; --blue-soft:#e5eef8;
+    --wa:#1faa55; --wa-soft:#e4f5ea;
+    --shadow:0 1px 2px rgba(20,22,26,.05),0 8px 24px -12px rgba(20,22,26,.12);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#101214; --surface:#1a1d20; --surface-2:#22262a; --ink:#f0f1f2; --ink-2:#b9bfc7; --ink-3:#7d8590;
+      --line:#2c3138; --accent:#ff7a29; --accent-ink:#ffa06b; --accent-soft:#3a2417;
+      --teal:#3ec9ab; --teal-soft:#17332c; --amber:#e3b341; --amber-soft:#38300f;
+      --red:#f0766a; --red-soft:#3a201c; --blue:#6aa5dd; --blue-soft:#1d2c3f;
+      --wa:#3ecf74; --wa-soft:#173325;
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px -12px rgba(0,0,0,.55);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  button{font:inherit;cursor:pointer}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+
+  /* ---------- Shell (demo) ---------- */
+  .shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+  .sidebar{background:var(--surface);border-right:1px solid var(--line);padding:22px 16px;display:flex;flex-direction:column;gap:26px;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:11px;padding:0 6px}
+  .brand-mark{width:38px;height:38px;border-radius:10px;background:var(--ink);display:grid;place-items:center;flex:none}
+  .brand-mark svg{width:22px;height:22px}
+  .brand b{font-size:19px;font-weight:800;letter-spacing:-.02em;display:block;line-height:1.1}
+  .brand span{font-size:11.5px;color:var(--ink-3);font-weight:600}
+  .nav{display:flex;flex-direction:column;gap:3px}
+  .nav-label{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);padding:0 10px;margin-bottom:6px}
+  .nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:9px 10px;color:var(--ink-2);font-weight:600;font-size:14.5px;min-height:44px}
+  .nav button:hover{background:var(--surface-2);color:var(--ink)}
+  .nav button.active{background:var(--accent-soft);color:var(--accent-ink)}
+  .nav button .nic{width:19px;flex:none;text-align:center;font-size:16px}
+  .side-card{margin-top:auto;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+  .side-card b{font-size:13.5px;display:block;margin-bottom:3px}
+  .side-card p{margin:0;font-size:12.5px;color:var(--ink-2)}
+
+  .main{min-width:0;padding:26px 30px 56px;max-width:1240px;width:100%;margin:0 auto}
+  .topbar{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+  .topbar h1{font-size:27px;font-weight:800;letter-spacing:-.025em;margin:0;line-height:1.15}
+  .topbar p{margin:3px 0 0;color:var(--ink-2);font-size:14px}
+  .topbar .spacer{flex:1}
+  .avatar{width:42px;height:42px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none}
+  footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-3);font-size:12.5px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between}
+
+  /* ---------- Sections / cards ---------- */
+  main section{display:none}
+  main section.active{display:block}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin:0 0 16px}
+  .card h2{margin:0 0 4px;font-size:19px;font-weight:800;letter-spacing:-.02em}
+  .card h3{margin:18px 0 6px;font-size:16px;font-weight:700;letter-spacing:-.01em}
+  .card p{margin:6px 0}
+  .muted{color:var(--ink-2);font-size:13px}
+  .ok{color:var(--teal)} .warn{color:var(--amber)}
+  label{font-size:13.5px;font-weight:700;color:var(--ink-2);display:block;margin:12px 0 4px}
+  label input[type="checkbox"]{margin-right:6px}
+  input,select,textarea{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-weight:600;width:100%;margin:4px 0}
+  input[type="checkbox"],input[type="radio"]{width:auto;min-height:0}
+  input[type="color"]{padding:2px;height:42px}
+  input[type="file"]{border-style:dashed}
+  button.primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-weight:700;font-size:13.5px;padding:9px 16px;min-height:42px;margin:4px 4px 4px 0}
+  button.ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;font-size:13.5px;padding:9px 16px;min-height:42px;margin:4px 4px 4px 0}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);font-weight:700;padding:14px 18px 10px;border-bottom:1px solid var(--line)}
+  td{padding:13px 18px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  #viewer{width:100%;height:320px;background:#191c1f;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  canvas.qr{background:#fff;padding:8px;border-radius:8px}
+
+  /* ---------- KPI (demo) ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px}
+  .kpi b{font-size:29px;font-weight:800;letter-spacing:-.03em;display:block;margin:7px 0 2px;font-variant-numeric:tabular-nums}
+  .kpi span{font-size:12.5px;font-weight:700;color:var(--ink-3);letter-spacing:.05em;text-transform:uppercase}
+
+  /* ---------- Imprimindo agora: gradiente CSS no lugar da foto do demo ---------- */
+  .now-printing{overflow:hidden;padding:0}
+  .np-visual{height:150px;background:linear-gradient(120deg,#e4570d 0%,#b34700 35%,#0d7a66 75%,#123a33 100%)}
+  .np-body{padding:16px 18px 18px}
+  .np-body b{font-size:15px}
+
+  /* ---------- Central de funções (demo: grupos escuros coloridos) ---------- */
+  .group{border-radius:18px;padding:18px;margin-bottom:18px;border:1px solid var(--line)}
+  .group h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 14px;font-weight:900}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .block{background:#0f1216;color:#f2f3f5;border:1px solid #262b33;border-radius:14px;padding:18px 12px 14px;text-align:center;position:relative;min-height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+  .block:hover{border-color:#3a414d}
+  .block .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:24px;color:#fff;font-weight:900;background:rgba(255,255,255,.12)}
+  .block b{font-size:14.5px;line-height:1.25}
+  .block small{color:#9aa1ab}
+  .novo{position:absolute;left:10px;top:10px;background:#f5c518;color:#111;font-size:10px;font-weight:900;letter-spacing:.06em;padding:3px 8px;border-radius:99px}
+  .help{position:absolute;right:10px;top:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid #3b82f6;color:#7db4ff;display:grid;place-items:center;font-size:12px;font-weight:800}
+  .g-pedidos{background:linear-gradient(180deg,#12263f,#0e1a2b)} .g-pedidos h2{color:#6ab0ff}
+  .g-gestao{background:linear-gradient(180deg,#0d2f24,#0a211a)} .g-gestao h2{color:#3ec9ab}
+  .g-ensino{background:linear-gradient(180deg,#3a2a08,#241b05)} .g-ensino h2{color:#f5b81e}
+  .g-ferramentas{background:linear-gradient(180deg,#2b1536,#1c0f26)} .g-ferramentas h2{color:#d78bff}
+  .g-gerador{background:linear-gradient(180deg,#0a2e33,#082126)} .g-gerador h2{color:#4dd0e1}
+  .g-3d{background:linear-gradient(180deg,#3a1218,#220a0f)} .g-3d h2{color:#ff7a8a}
+  .g-config{background:linear-gradient(180deg,#23272e,#16181c)} .g-config h2{color:#c8cdd4}
+
+  /* ---------- Responsive (demo) ---------- */
+  @media (max-width:1020px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+  }
+  @media (max-width:760px){
+    .shell{grid-template-columns:1fr}
+    .sidebar{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:16px 14px 14px;gap:14px}
+    .side-card{display:none}
+    .nav{flex-direction:row;flex-wrap:wrap;gap:6px}
+    .nav-label{width:100%}
+    .nav button{width:auto;padding:8px 13px;min-height:44px}
+    .main{padding:20px 15px 44px}
+    .topbar h1{font-size:23px}
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .kpi b{font-size:24px}
+    .grid{grid-template-columns:1fr 1fr}
+    .block{min-height:108px;padding:14px 8px}
+    .block b{font-size:13px}
+    .np-visual{height:120px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *{transition:none!important;animation:none!important}
+  }
 </style>
 </head>
 <body>
-<header><h1>3D System</h1><p>Gestão para impressão 3D — dados de exemplo no demo, dados reais na VPS</p></header>
-<nav id="nav">
-<button data-s="central" class="active">Central</button><button data-s="dashboard">Dashboard</button><button data-s="pedidos">Pedidos</button><button data-s="estoque">Estoque</button><button data-s="financeiro">Financeiro</button><button data-s="orcamentos">Orçamentos</button><button data-s="vitrine">Vitrine</button><button data-s="consignados">Consignados</button><button data-s="clientes">Clientes</button><button data-s="ensino">Ensino</button><button data-s="ferramentas">Ferramentas</button><button data-s="geradores">Geradores</button><button data-s="studio">Studio 3D</button><button data-s="calc">Calculadora 3D</button><button data-s="config">Configurações</button>
+<div class="shell">
+<aside class="sidebar">
+<div class="brand">
+<div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2 21 7v10l-9 5-9-5V7l9-5Z" stroke="#ff7a29" stroke-width="1.8"/><path d="M12 22V12M12 12 3 7m9 5 9-5" stroke="#ff7a29" stroke-width="1.8"/></svg></div>
+<div><b>3D System</b><span>Gestão para impressão 3D</span></div>
+</div>
+<nav class="nav" id="nav" aria-label="Telas do 3D System">
+<div class="nav-label">Menu</div>
+<button data-s="central" class="active"><span class="nic">🏠</span>Central de funções</button>
+<button data-s="dashboard"><span class="nic">📊</span>Dashboard</button>
+<button data-s="pedidos"><span class="nic">📦</span>Pedidos</button>
+<button data-s="estoque"><span class="nic">🧵</span>Estoque</button>
+<button data-s="financeiro"><span class="nic">💰</span>Financeiro</button>
+<button data-s="orcamentos"><span class="nic">📄</span>Orçamentos</button>
+<button data-s="vitrine"><span class="nic">🏪</span>Vitrine</button>
+<button data-s="consignados"><span class="nic">🤝</span>Consignados</button>
+<button data-s="clientes"><span class="nic">👥</span>Clientes</button>
+<button data-s="ensino"><span class="nic">🎓</span>Ensino</button>
+<button data-s="ferramentas"><span class="nic">🧰</span>Ferramentas</button>
+<button data-s="geradores"><span class="nic">🏺</span>Geradores</button>
+<button data-s="studio"><span class="nic">🧊</span>Studio 3D</button>
+<button data-s="calc"><span class="nic">🧮</span>Calculadora 3D</button>
+<button data-s="config"><span class="nic">⚙️</span>Configurações</button>
 </nav>
+<div class="side-card"><b>Seus dados no servidor</b><p>Pedidos, estoque e financeiro ficam salvos no banco da VPS.</p></div>
+</aside>
+<div class="main">
+<div class="topbar">
+<div><h1>3D System</h1><p>Gestão para impressão 3D — 3dsystem.app</p></div>
+<div class="spacer"></div>
+<div class="avatar" aria-hidden="true">R</div>
+</div>
 <main>
 <section id="s-central" class="active">
 <div class="card"><h2>Central de funções</h2><p class="muted">Todos os blocos do 3D System, no mesmo visual das fotos do Cordeiro Flow. Toque num bloco para abrir a função.</p></div>
@@ -107,7 +243,7 @@ canvas.qr{background:#fff;padding:8px;border-radius:8px}
 <div class="kpi"><b id="kpi-revenue">R$ 0</b><span>Receita do mês</span></div>
 <div class="kpi"><b id="kpi-low">0</b><span>Estoque baixo</span></div>
 <div class="kpi"><b id="kpi-overdue">0</b><span>Atrasados</span></div>
-</div><p class="muted" id="dash-status">Carregando…</p><h3>Pedidos recentes</h3><div id="recent-orders"></div></div></section>
+</div><div class="now-printing card"><div class="np-visual" aria-hidden="true"></div><div class="np-body"><b>Imprimindo agora</b><p class="muted">Nenhuma impressão em andamento.</p></div></div><p class="muted" id="dash-status">Carregando…</p><h3>Pedidos recentes</h3><div id="recent-orders"></div></div></section>
 
 <section id="s-pedidos"><div class="card"><h2>Pedidos</h2>
 <label>Título do pedido</label><input id="order-title" placeholder="Ex.: Suporte Goku">
@@ -194,6 +330,9 @@ canvas.qr{background:#fff;padding:8px;border-radius:8px}
 <h3>Atualizações</h3><p class="muted">Versão 1.0.0 — Central de funções, Studio 3D, geradores com STL e deploy para VPS.</p>
 <h3>Parceiro / Afiliado</h3><p class="muted">Cadastro de lojas parceiras de consignação, na tela Consignados.</p></div></section>
 </main>
+<footer><span>3D System — Gestão para Impressão 3D</span><span class="mono">3dsystem.app</span></footer>
+</div>
+</div>
 <script>
 // ---------- utilidades ----------
 const $=id=>document.getElementById(id);
