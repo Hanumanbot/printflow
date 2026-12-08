@@ -43,6 +43,22 @@ No menu do dashboard, em **Meu perfil** (também acessível por `public/app.html
 
 No servidor: `GET /api/profile` (lê o perfil), `PUT /api/profile` (atualiza nome, telefone e nome da oficina), `POST /api/profile/photo` (envia a foto como base64 `data:image/...`, valida tipo e tamanho e salva em `uploads/` como `profile-<userId>-<timestamp>.ext`), `DELETE /api/profile/photo` (remove a foto cadastrada). Todas exigem sessão e só mexem no usuário/tenant logado. A foto é servida em `GET /uploads/<arquivo>`, só para arquivos de perfil (`profile-*`), sem expor outros arquivos. No banco: `users.phone` e `users.photo_path` — criados por `db/migrate-profile.sql` (idempotente; rode na VPS) e já presentes em `db/init.sql` para bancos novos.
 
+## Administração (só o dono)
+
+A área de administração é visível **somente** para o e-mail do dono, `usemultihub@gmail.com` (constante `ADMIN_EMAIL` em `server/index.js`; a comparação ignora maiúsculas/minúsculas). Nenhum outro usuário vê o item **Assinantes** no menu lateral nem consegue acessar os dados: as chamadas às rotas admin só acontecem quando `GET /api/auth/me` (ou `GET /api/profile`) responde `is_admin: true`, e o servidor responde **403** para qualquer outro e-mail, mesmo com sessão válida. Se um não-admin tentar abrir a seção, vê "Acesso restrito".
+
+A tela (seção `s-admin` em `public/app.html`) tem duas abas:
+
+- **Assinantes** (`GET /api/admin/subscribers`): uma linha por oficina (tenant), com nome da oficina, nome/e-mail/telefone do dono, plano (free/paid), data de criação da conta, contagem de pedidos e de clientes, e data do último pedido. Ordenada por data de criação (mais recentes primeiro). Usa só as tabelas existentes (`tenants`, `users`, `orders`, `clients`) — nenhuma tabela nova.
+- **Qualificador de leads** (`GET /api/admin/leads`): as mesmas oficinas com uma pontuação e uma classificação, calculadas dos dados reais do sistema (nada inventado):
+  - **+30** se tem 5+ pedidos
+  - **+20** se tem 3+ clientes
+  - **+20** se tem pedido nos últimos 7 dias
+  - **+15** se cadastrou telefone
+  - **+15** se é Plano Pago
+  - Máximo 100. Classificação: **70+ Quente** (vermelho/laranja), **40–69 Morno** (amarelo), **abaixo de 40 Frio** (cinza). Ordenada por pontuação decrescente. A tabela mostra também os sinais que somaram pontos.
+- Não precisa de migration nova: as rotas usam as tabelas que já existem.
+
 ## O que tem
 
 - **Dashboard:** pedidos ativos, receita do mês, estoque baixo, atrasados, gráfico e pedidos recentes.
