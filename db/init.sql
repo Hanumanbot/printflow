@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE,
   name TEXT,
   picture TEXT,
+  phone TEXT,
+  photo_path TEXT,
   role TEXT NOT NULL DEFAULT 'owner',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
