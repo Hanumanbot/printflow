@@ -1,5 +1,5 @@
 #!/bin/bash
-# PrintFlow — deploy manual na VPS Linux (HostGator)
+# 3D System — deploy manual na VPS Linux (HostGator)
 # Uso: ./deploy.sh   (rode dentro da pasta do projeto, já com o .env criado)
 set -e
 cd "$(dirname "$0")"
