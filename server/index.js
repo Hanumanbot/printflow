@@ -26,6 +26,13 @@ if (!SESSION_SECRET) {
   console.warn('[auth] SESSION_SECRET não configurado — gerado um aleatório em memória; sessões não sobrevivem a restart. Gere um fixo com: openssl rand -hex 32');
 }
 const SESSION_DAYS = 30;
+// ---------- Administração (só o dono) ----------
+// A área de administração (assinantes + qualificador de leads) é visível
+// SOMENTE para o e-mail abaixo. Nenhum outro usuário vê o menu nem consegue
+// acessar as rotas /api/admin/* — o servidor responde 403 para qualquer outro
+// e-mail, mesmo com sessão válida. A comparação ignora maiúsculas/minúsculas.
+const ADMIN_EMAIL = 'usemultihub@gmail.com';
+function isAdminEmail(email) { return String(email || '').toLowerCase() === ADMIN_EMAIL; }
 // Tabelas de dados que carregam tenant_id (usadas na adoção de dados antigos)
 const DATA_TABLES = ['clients', 'orders', 'quotes', 'inventory', 'transactions', 'consignments', 'partners', 'lessons', 'links', 'prompts', 'projects', 'model_files', 'app_settings'];
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
@@ -172,11 +179,20 @@ async function getSession(req) {
   return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name, plan: row.tenant_plan || 'free' } };
 }
 // Exige sessão válida; responde 401/503 e retorna null quando não há. Em sucesso, retorna a sessão.
+// Sem cookie de sessão, responde 401 direto (sem precisar do banco).
 async function requireAuth(req, res) {
+  if (!parseCookies(req).session) { send(res, 401, { error: 'Não autenticado — faça login com o Google' }); return null; }
   if (!pool) { send(res, 503, { error: 'Banco de dados não configurado (DATABASE_URL)' }); return null; }
   if (!(await authReady())) { send(res, 503, { error: 'Auth/multi-tenant não instalado no banco — rode db/migrate-auth.sql' }); return null; }
   const s = await getSession(req);
   if (!s) { send(res, 401, { error: 'Não autenticado — faça login com o Google' }); return null; }
+  return s;
+}
+// Exige sessão de administrador (e-mail do dono); responde 401/403/503 e retorna null quando não há.
+async function requireAdmin(req, res) {
+  const s = await requireAuth(req, res);
+  if (!s) return null;
+  if (!isAdminEmail(s.user.email)) { send(res, 403, { error: 'Acesso restrito — área do administrador' }); return null; }
   return s;
 }
 async function createSession(client, userId, tenantId) {
@@ -318,7 +334,7 @@ async function handle(req, res) {
     if (!(await authReady())) return send(res, 503, { error: 'Auth/multi-tenant não instalado no banco — rode db/migrate-auth.sql' });
     const s = await getSession(req);
     if (!s) return send(res, 401, { error: 'Não autenticado' });
-    return send(res, 200, { user: s.user, tenant: s.tenant });
+    return send(res, 200, { user: s.user, tenant: s.tenant, is_admin: isAdminEmail(s.user.email) });
   }
   if (p === '/api/auth/logout' && method === 'POST') {
     try {
@@ -345,7 +361,7 @@ async function handle(req, res) {
       const r = await query('SELECT u.id, u.name, u.email, u.picture, u.phone, u.photo_path, t.id AS tenant_id, t.name AS tenant_name, t.plan AS tenant_plan FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=$1', [req.session.userId]);
       if (!r.rows.length) return send(res, 404, { error: 'Usuário não encontrado' });
       const row = r.rows[0];
-      return send(res, 200, { id: row.id, name: row.name, email: row.email, picture: row.picture, phone: row.phone || '', photo_path: row.photo_path || null, photo_url: profilePhotoUrl(row.photo_path), tenant: { id: row.tenant_id, name: row.tenant_name, plan: row.tenant_plan || 'free' } });
+      return send(res, 200, { id: row.id, name: row.name, email: row.email, picture: row.picture, phone: row.phone || '', photo_path: row.photo_path || null, photo_url: profilePhotoUrl(row.photo_path), is_admin: isAdminEmail(row.email), tenant: { id: row.tenant_id, name: row.tenant_name, plan: row.tenant_plan || 'free' } });
     } catch (e) { return send(res, 500, { error: e.message }); }
   }
   if (p === '/api/profile' && (method === 'PUT' || method === 'PATCH')) {
@@ -384,6 +400,58 @@ async function handle(req, res) {
       await query('UPDATE users SET photo_path=NULL WHERE id=$1', [req.session.userId]);
       if (prev.rows.length && prev.rows[0].photo_path) deleteProfilePhotoFile(prev.rows[0].photo_path);
       return send(res, 200, { removed: true });
+    } catch (e) { return send(res, 500, { error: e.message }); }
+  }
+
+  // --- Administração (só o dono — ADMIN_EMAIL) ---
+  // Uma linha por oficina (tenant), com os dados do dono e contagens reais.
+  // Nenhuma tabela nova: tudo vem de tenants, users, orders e clients.
+  if (p === '/api/admin/subscribers' && method === 'GET') {
+    if (!requireDb(res)) return;
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const r = await query(
+        'SELECT t.id AS tenant_id, t.name AS workshop, t.plan, t.created_at,' +
+        ' u.name AS owner_name, u.email AS owner_email, u.phone AS owner_phone,' +
+        ' (SELECT count(*)::int FROM orders o WHERE o.tenant_id=t.id) AS orders_count,' +
+        ' (SELECT count(*)::int FROM clients c WHERE c.tenant_id=t.id) AS clients_count,' +
+        ' (SELECT max(o2.created_at) FROM orders o2 WHERE o2.tenant_id=t.id) AS last_order_at' +
+        ' FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id ORDER BY t.created_at DESC'
+      );
+      return send(res, 200, r.rows);
+    } catch (e) { return send(res, 500, { error: e.message }); }
+  }
+  // Qualificador de leads: pontuação calculada das tabelas reais (nada inventado).
+  // +30 se tem 5+ pedidos | +20 se tem 3+ clientes | +20 se tem pedido nos últimos 7 dias
+  // +15 se cadastrou telefone | +15 se é plano pago. Máximo 100.
+  // Classificação: 70+ Quente, 40–69 Morno, abaixo de 40 Frio.
+  if (p === '/api/admin/leads' && method === 'GET') {
+    if (!requireDb(res)) return;
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const r = await query(
+        'SELECT t.id AS tenant_id, t.name AS workshop, t.plan, t.created_at,' +
+        ' u.name AS owner_name, u.email AS owner_email, u.phone AS owner_phone,' +
+        ' (SELECT count(*)::int FROM orders o WHERE o.tenant_id=t.id) AS orders_count,' +
+        ' (SELECT count(*)::int FROM clients c WHERE c.tenant_id=t.id) AS clients_count,' +
+        ' (SELECT max(o2.created_at) FROM orders o2 WHERE o2.tenant_id=t.id) AS last_order_at' +
+        ' FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id ORDER BY t.created_at DESC'
+      );
+      const now = Date.now();
+      const leads = r.rows.map((row) => {
+        let score = 0; const signals = [];
+        if (row.orders_count >= 5) { score += 30; signals.push('5+ pedidos (+30)'); }
+        if (row.clients_count >= 3) { score += 20; signals.push('3+ clientes (+20)'); }
+        if (row.last_order_at && (now - new Date(row.last_order_at).getTime()) <= 7 * 24 * 60 * 60 * 1000) { score += 20; signals.push('Pedido nos últimos 7 dias (+20)'); }
+        if (row.owner_phone) { score += 15; signals.push('Telefone cadastrado (+15)'); }
+        if (row.plan === 'paid') { score += 15; signals.push('Plano Pago (+15)'); }
+        const level = score >= 70 ? 'Quente' : score >= 40 ? 'Morno' : 'Frio';
+        return Object.assign({}, row, { score, level, signals });
+      });
+      leads.sort((a, b) => b.score - a.score);
+      return send(res, 200, leads);
     } catch (e) { return send(res, 500, { error: e.message }); }
   }
 
