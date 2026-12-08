@@ -1,4 +1,4 @@
-// PrintFlow — API Node 20 + Postgres
+// 3D System — API Node 20 + Postgres
 // Sem dependências pesadas além de `pg`. Sem frameworks.
 // Roda com: node server/index.js  (DATABASE_URL no .env)
 'use strict';
@@ -83,7 +83,7 @@ async function handle(req, res) {
   if (p === '/api/health' && method === 'GET') {
     let db = 'sem banco';
     if (pool) { try { await pool.query('SELECT 1'); db = 'ok'; } catch (e) { db = 'erro: ' + e.message; } }
-    return send(res, 200, { status: 'ok', app: 'printflow', db, time: new Date().toISOString() });
+    return send(res, 200, { status: 'ok', app: '3dsystem', db, time: new Date().toISOString() });
   }
 
   // --- Dashboard ---
@@ -233,5 +233,5 @@ async function handle(req, res) {
 }
 
 const server = http.createServer((req, res) => { handle(req, res).catch((e) => { try { send(res, 500, { error: e.message }); } catch (_) {} }); });
-server.listen(PORT, HOST, () => console.log('PrintFlow ouvindo em http://' + HOST + ':' + PORT));
+server.listen(PORT, HOST, () => console.log('3D System ouvindo em http://' + HOST + ':' + PORT));
 module.exports = { server };
