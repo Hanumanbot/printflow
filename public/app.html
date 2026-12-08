@@ -62,6 +62,34 @@
   .plan-badge.paid{background:var(--accent-soft);color:var(--accent-ink)}
   .plan-notice{display:none;background:var(--amber-soft);color:var(--amber);border:1px solid var(--line);border-radius:var(--radius);padding:13px 16px;font-size:13.5px;font-weight:600;margin:0 0 16px}
   .plan-notice a{color:var(--accent-ink);font-weight:800}
+
+  .lock-badge{position:absolute;left:10px;top:10px;width:24px;height:24px;border-radius:50%;background:#d92d20;color:#fff;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.35);z-index:2}
+  .lock-badge svg{width:13px;height:13px;display:block}
+  .plan-badge{cursor:pointer}
+  .pay-overlay{position:fixed;inset:0;background:rgba(10,12,15,.6);display:none;align-items:center;justify-content:center;z-index:200;padding:16px}
+  .pay-overlay.open{display:flex}
+  .pay-modal{position:relative;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);max-width:540px;width:100%;max-height:90vh;overflow:auto;padding:26px 24px 22px;text-align:left}
+  .pay-modal h2{font-size:22px;font-weight:800;margin:0 0 4px;letter-spacing:-.02em}
+  .pay-modal .muted{margin:0 0 16px}
+  .pay-close{position:absolute;right:14px;top:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);border-radius:50%;width:32px;height:32px;font-size:18px;line-height:1;cursor:pointer}
+  .pay-periods{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 12px}
+  .pay-period{border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:12px 10px;cursor:pointer;text-align:center;font:inherit}
+  .pay-period b{display:block;font-size:15px}
+  .pay-period span{display:block;font-size:12px;color:var(--ink-2);margin-top:2px}
+  .pay-period .off{display:inline-block;font-size:11px;font-weight:800;color:var(--accent-ink);background:var(--accent-soft);border-radius:99px;padding:1px 7px;margin-top:6px}
+  .pay-period.sel{border-color:var(--accent);background:var(--accent-soft)}
+  .pay-total{font-weight:800;font-size:15px;margin:0 0 2px}
+  .pay-inst{font-size:13px;color:var(--ink-2);margin:0 0 16px}
+  .pay-benefits{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:7px;font-size:14px}
+  .pay-benefits li::before{content:"\2713  ";color:var(--teal);font-weight:800}
+  .pay-methods{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 16px}
+  .pay-method{border:1px solid var(--line);border-radius:12px;padding:12px}
+  .pay-method b{display:block;font-size:14px;margin-bottom:3px}
+  .pay-method span{font-size:12.5px;color:var(--ink-2)}
+  .pay-warn{background:var(--amber-soft);color:var(--amber);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;font-weight:600;margin:0 0 14px}
+  .pay-cta{width:100%}
+  .pay-msg{display:none;background:var(--red-soft);color:var(--red);border-radius:10px;padding:10px 14px;font-size:13.5px;font-weight:600;margin:12px 0 0}
+  @media (max-width:520px){.pay-periods{grid-template-columns:1fr}.pay-methods{grid-template-columns:1fr}}
   .brand b{font-size:19px;font-weight:800;letter-spacing:-.02em;display:block;line-height:1.1}
   .brand span{font-size:11.5px;color:var(--ink-3);font-weight:600}
   .nav{display:flex;flex-direction:column;gap:3px}
@@ -199,8 +227,8 @@
 <div class="spacer"></div>
 <div class="user-chip">
   <div class="who"><b id="user-name">Carregando…</b><span id="tenant-name"></span></div>
-  <span class="plan-badge" id="plan-badge">Plano Grátis</span>
-  <a class="btn-sair" id="upgrade-link" href="/#planos" style="text-decoration:none;display:inline-flex;align-items:center">Fazer upgrade</a>
+  <span class="plan-badge" id="plan-badge" onclick="openPaywall()" title="Ver o Plano Pago">Plano Grátis</span>
+  <a class="btn-sair" id="upgrade-link" href="/#planos" onclick="openPaywall();return false;" style="text-decoration:none;display:inline-flex;align-items:center">Fazer upgrade</a>
   <button class="btn-sair" id="theme-toggle" type="button" onclick="toggleTheme()" aria-label="Alternar tema claro/escuro" title="Alternar tema claro/escuro">🌙</button>
   <div class="avatar" id="user-avatar" aria-hidden="true">?</div>
   <button class="btn-sair" type="button" onclick="logout()">Sair</button>
@@ -222,49 +250,49 @@
 <div class="block" onclick="show('estoque')"><span class="help">?</span><div class="ic">📦</div><b>Estoque</b></div>
 <div class="block" onclick="show('financeiro')"><span class="help">?</span><div class="ic">💰</div><b>Financeiro</b></div>
 <div class="block" onclick="show('orcamentos')"><span class="help">?</span><div class="ic">📄</div><b>Orçamento</b></div>
-<div class="block" onclick="show('vitrine')"><span class="help">?</span><div class="ic">🏪</div><b>Vitrine</b></div>
-<div class="block" onclick="show('consignados')"><span class="help">?</span><div class="ic">🤝</div><b>Consignados</b></div>
+<div class="block" data-paid="1" onclick="gateShow('vitrine')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🏪<b>Vitrine</b></div>
+<div class="block" data-paid="1" onclick="gateShow('consignados')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🤝<b>Consignados</b></div>
 </div></div>
 <div class="group g-ensino"><h2>Ensino</h2><div class="grid">
-<div class="block" onclick="show('ensino')"><div class="ic">🎓</div><b>Aulas</b></div>
-<div class="block" onclick="show('ensino')"><div class="ic">📖</div><b>Manuais</b></div>
+<div class="block" data-paid="1" onclick="gateShow('ensino')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic">🎓<b>Aulas</b></div>
+<div class="block" data-paid="1" onclick="gateShow('ensino')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic">📖<b>Manuais</b></div>
 </div></div>
 <div class="group g-ferramentas"><h2>Ferramentas</h2><div class="grid">
 <div class="block" onclick="show('calc')"><span class="help">?</span><div class="ic">🧮</div><b>Calculadora 3D</b></div>
-<div class="block" onclick="showTool('escala')"><span class="help">?</span><div class="ic">📏</div><b>Escala</b></div>
-<div class="block" onclick="showTool('mixfil')"><span class="help">?</span><div class="ic">🧪</div><b>Mix Filamento</b></div>
-<div class="block" onclick="showTool('mixcor')"><span class="help">?</span><div class="ic">🎨</div><b>Mix de Cores</b></div>
-<div class="block" onclick="showTool('prompts')"><span class="help">?</span><div class="ic">✨</div><b>Prompts IA</b></div>
-<div class="block" onclick="showTool('links')"><span class="help">?</span><div class="ic">🔗</div><b>Links Úteis</b></div>
-<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">🔄</div><b>Conversor 3MF</b></div>
-<div class="block" onclick="showTool('check3d')"><span class="help">?</span><div class="ic">☑️</div><b>Checklist 3D</b></div>
-<div class="block" onclick="showTool('otimizador')"><span class="help">?</span><div class="ic">⚡</div><b>Otimizador de Projetos</b></div>
-<div class="block" onclick="showTool('cores')"><span class="help">?</span><div class="ic">🌈</div><b>Cores sem Limites</b></div>
-<div class="block" onclick="showTool('checkpecas')"><span class="help">?</span><div class="ic">🧾</div><b>Checklist de Peças</b></div>
-<div class="block" onclick="showTool('separador')"><span class="help">?</span><div class="ic">🧩</div><b>Separador de Blocos</b></div>
+<div class="block" data-paid="1" onclick="gateTool('escala')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">📏<b>Escala</b></div>
+<div class="block" data-paid="1" onclick="gateTool('mixfil')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🧪<b>Mix Filamento</b></div>
+<div class="block" data-paid="1" onclick="gateTool('mixcor')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🎨<b>Mix de Cores</b></div>
+<div class="block" data-paid="1" onclick="gateTool('prompts')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">✨<b>Prompts IA</b></div>
+<div class="block" data-paid="1" onclick="gateTool('links')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔗<b>Links Úteis</b></div>
+<div class="block" data-paid="1" onclick="gateShow('studio')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔄<b>Conversor 3MF</b></div>
+<div class="block" data-paid="1" onclick="gateTool('check3d')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">☑️<b>Checklist 3D</b></div>
+<div class="block" data-paid="1" onclick="gateTool('otimizador')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">⚡<b>Otimizador de Projetos</b></div>
+<div class="block" data-paid="1" onclick="gateTool('cores')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🌈<b>Cores sem Limites</b></div>
+<div class="block" data-paid="1" onclick="gateTool('checkpecas')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🧾<b>Checklist de Peças</b></div>
+<div class="block" data-paid="1" onclick="gateTool('separador')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🧩<b>Separador de Blocos</b></div>
 </div></div>
 <div class="group g-gerador"><h2>Gerador de Objetos</h2><div class="grid">
-<div class="block" onclick="showGen('jarros')"><span class="help">?</span><div class="ic">🏺</div><b>Jarros</b></div>
-<div class="block" onclick="showGen('coleira')"><span class="help">?</span><div class="ic">🐶</div><b>Coleira PET</b></div>
-<div class="block" onclick="showGen('chaveiros')"><span class="help">?</span><div class="ic">🔑</div><b>Chaveiros</b></div>
-<div class="block" onclick="showGen('letreiros')"><span class="help">?</span><div class="ic">🔤</div><b>Letreiros</b></div>
-<div class="block" onclick="showGen('caixas')"><span class="help">?</span><div class="ic">📦</div><b>Gerador de Caixas</b></div>
-<div class="block" onclick="showGen('qrcode')"><span class="help">?</span><div class="ic">🔳</div><b>QR Code</b></div>
-<div class="block" onclick="showGen('logo')"><span class="help">?</span><div class="ic">🔺</div><b>Logo 3D</b></div>
-<div class="block" onclick="showGen('trofeus')"><span class="help">?</span><div class="ic">🏆</div><b>Troféus e Medalhas</b></div>
+<div class="block" data-paid="1" onclick="gateGen('jarros')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🏺<b>Jarros</b></div>
+<div class="block" data-paid="1" onclick="gateGen('coleira')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🐶<b>Coleira PET</b></div>
+<div class="block" data-paid="1" onclick="gateGen('chaveiros')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔑<b>Chaveiros</b></div>
+<div class="block" data-paid="1" onclick="gateGen('letreiros')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔤<b>Letreiros</b></div>
+<div class="block" data-paid="1" onclick="gateGen('caixas')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">📦<b>Gerador de Caixas</b></div>
+<div class="block" data-paid="1" onclick="gateGen('qrcode')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔳<b>QR Code</b></div>
+<div class="block" data-paid="1" onclick="gateGen('logo')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔺<b>Logo 3D</b></div>
+<div class="block" data-paid="1" onclick="gateGen('trofeus')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🏆<b>Troféus e Medalhas</b></div>
 </div></div>
 <div class="group g-3d"><h2>Ferramentas 3D</h2><div class="grid">
-<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">✂️</div><b>3D System Cut</b></div>
-<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">🖌️</div><b>3D System Paint</b></div>
-<div class="block" onclick="showTool('cortecor')"><span class="help">?</span><div class="ic">🎨</div><b>Corte por Cor</b></div>
-<div class="block" onclick="showTool('gigantes')"><span class="help">?</span><div class="ic">🔍</div><b>Objetos Gigantes</b></div>
-<div class="block" onclick="showTool('juntar')"><span class="help">?</span><div class="ic">🧩</div><b>Juntar Peças</b></div>
+<div class="block" data-paid="1" onclick="gateShow('studio')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">✂️<b>3D System Cut</b></div>
+<div class="block" data-paid="1" onclick="gateShow('studio')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🖌️<b>3D System Paint</b></div>
+<div class="block" data-paid="1" onclick="gateTool('cortecor')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🎨<b>Corte por Cor</b></div>
+<div class="block" data-paid="1" onclick="gateTool('gigantes')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔍<b>Objetos Gigantes</b></div>
+<div class="block" data-paid="1" onclick="gateTool('juntar')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🧩<b>Juntar Peças</b></div>
 </div></div>
 <div class="group g-config"><h2>Configuração</h2><div class="grid">
 <div class="block" onclick="show('config')"><div class="ic">⚙️</div><b>Configurações</b></div>
 <div class="block" onclick="show('config')"><div class="ic">📣</div><b>Atualizações</b></div>
-<div class="block" onclick="show('consignados')"><div class="ic">🤝</div><b>Seja um afiliado</b></div>
-<div class="block" onclick="show('consignados')"><div class="ic">🏪</div><b>Seja um parceiro</b></div>
+<div class="block" data-paid="1" onclick="gateShow('consignados')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic">🤝<b>Seja um afiliado</b></div>
+<div class="block" data-paid="1" onclick="gateShow('consignados')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic">🏪<b>Seja um parceiro</b></div>
 </div></div>
 </section>
 
@@ -363,14 +391,55 @@
 <footer><span>3D System — Gestão para Impressão 3D</span><span class="mono">3dsystem.app</span></footer>
 </div>
 </div>
+
+<div class="pay-overlay" id="pay-overlay" onclick="if(event.target===this)closePaywall()">
+  <div class="pay-modal" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+    <button class="pay-close" type="button" onclick="closePaywall()" aria-label="Fechar">&times;</button>
+    <h2 id="pay-title">Assine o Plano Pago</h2>
+    <p class="muted">Desbloqueie todas as funções do 3D System: Geradores, Studio 3D, Ferramentas avançadas, Vitrine, Consignados e Ensino.</p>
+    <div class="pay-periods" id="pay-periods">
+      <button type="button" class="pay-period sel" data-period="monthly" onclick="selectPeriod('monthly')"><b>Mensal</b><span>R$ 19,90/mês</span><span>Total: R$ 19,90</span></button>
+      <button type="button" class="pay-period" data-period="semiannual" onclick="selectPeriod('semiannual')"><b>Semestral</b><span>R$ 107,90</span><span class="off">10% OFF</span><span>Total: R$ 107,90</span></button>
+      <button type="button" class="pay-period" data-period="annual" onclick="selectPeriod('annual')"><b>Anual</b><span>R$ 199,00</span><span class="off">17% OFF</span><span>Total: R$ 199,00</span></button>
+    </div>
+    <p class="pay-total" id="pay-total">Total: R$ 19,90 por mês</p>
+    <p class="pay-inst" id="pay-inst">ou 21x de R$ 0,95 no cartão de crédito</p>
+    <ul class="pay-benefits">
+      <li>Tudo do plano Grátis</li>
+      <li>Todas as funções disponibilizadas</li>
+      <li>Taxas de cartão menores</li>
+      <li>Planos com antecipação e sem antecipação</li>
+    </ul>
+    <div class="pay-methods">
+      <div class="pay-method"><b>Pix</b><span>Pague no app do seu banco com QR code ou copia e cola.</span></div>
+      <div class="pay-method"><b>Cartão de crédito</b><span>Em até 21x. Não pedimos os dados do seu cartão aqui.</span></div>
+    </div>
+    <p class="pay-warn">O checkout ainda não está conectado: ainda não é possível concluir o pagamento por aqui. O próximo passo é ligar um gateway de pagamento. Nenhum valor será cobrado agora.</p>
+    <button class="primary pay-cta" type="button" onclick="payCheckout()">Assinar Plano Pago</button>
+    <p class="pay-msg" id="pay-msg">O checkout ainda não está conectado. Assim que o gateway de pagamento for ligado, você poderá assinar por aqui. Nenhum valor foi cobrado.</p>
+  </div>
+</div>
+
 <script>
 // ---------- utilidades ----------
 const $=id=>document.getElementById(id);
 var currentPlan='free';
-var PAID_SECTIONS={geradores:'Geradores',studio:'Studio 3D',ferramentas:'Ferramentas avançadas',vitrine:'Vitrine',consignados:'Consignados',ensino:'Ensino'};
-function showPlanNotice(s){var n=$('plan-notice');if(!n)return;if(currentPlan==='paid'||!PAID_SECTIONS[s]){n.style.display='none';return;}n.innerHTML='Recurso do <b>Plano Pago</b> — '+PAID_SECTIONS[s]+' faz parte do Plano Pago e você está no <b>Plano Grátis</b>. O uso continua liberado por enquanto. <a href="/#planos">Ver os planos</a>';n.style.display='block';}
+var PAID_SECTIONS={geradores:'Geradores',studio:'Studio 3D',vitrine:'Vitrine',consignados:'Consignados',ensino:'Ensino'};
+var PAY_PERIODS={monthly:{label:'Mensal',total:19.90,totalText:'R$ 19,90 por mês'},semiannual:{label:'Semestral',total:107.90,totalText:'R$ 107,90 por 6 meses'},annual:{label:'Anual',total:199.00,totalText:'R$ 199,00 por 12 meses'}};
+var selectedPeriod='monthly';
+function showPlanNotice(s){var n=$('plan-notice');if(n)n.style.display='none';}
+function fmtBRL(n){return 'R$ '+Number(n).toFixed(2).replace('.',',');}
+function applyPlanLocks(){var free=currentPlan!=='paid';document.querySelectorAll('.lock-badge').forEach(function(e){e.style.display=free?'grid':'none';});document.querySelectorAll('.block[data-paid]').forEach(function(b){b.classList.toggle('locked',free);});}
+function gateShow(s){if(currentPlan==='paid'||!PAID_SECTIONS[s]){show(s);return;}openPaywall();}
+function gateTool(name){if(currentPlan==='paid'){showTool(name);return;}openPaywall();}
+function gateGen(name){if(currentPlan==='paid'){showGen(name);return;}openPaywall();}
+function openPaywall(){var o=$('pay-overlay');if(!o)return;selectPeriod(selectedPeriod);var m=$('pay-msg');if(m)m.style.display='none';o.classList.add('open');}
+function closePaywall(){var o=$('pay-overlay');if(o)o.classList.remove('open');}
+function selectPeriod(p){selectedPeriod=p;var cfg=PAY_PERIODS[p];if(!cfg)return;document.querySelectorAll('.pay-period').forEach(function(b){b.classList.toggle('sel',b.dataset.period===p);});var t=$('pay-total');if(t)t.textContent='Total: '+cfg.totalText;var inst=$('pay-inst');if(inst)inst.textContent='ou 21x de '+fmtBRL(cfg.total/21)+' no cartão de crédito';}
+function payCheckout(){var m=$('pay-msg');if(m)m.style.display='block';}
+applyPlanLocks();
 function show(s){document.querySelectorAll('main section').forEach(e=>e.classList.remove('active'));const el=$('s-'+s);if(el)el.classList.add('active');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.s===s));showPlanNotice(s);window.scrollTo(0,0);}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>gateShow(b.dataset.s));
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function fmt(n){return 'R$ '+Number(n||0).toFixed(2).replace('.',',');}
 function store(k,v){try{localStorage.setItem('pf-'+k,JSON.stringify(v));}catch(e){}}
@@ -397,7 +466,7 @@ async function checkAuth(){
       if(avEl) avEl.textContent=(d.user.name||d.user.email||'U').trim().charAt(0).toUpperCase();
     }
     if(d.tenant && tenantEl) tenantEl.textContent=d.tenant.name||'Minha oficina';
-    if(d.tenant){currentPlan=(d.tenant.plan==='paid')?'paid':'free';var pb=$('plan-badge'),up=$('upgrade-link');if(pb){pb.textContent=(currentPlan==='paid')?'Plano Pago':'Plano Grátis';pb.classList.toggle('paid',currentPlan==='paid');}if(up)up.style.display=(currentPlan==='paid')?'none':'';showPlanNotice('central');}
+    if(d.tenant){currentPlan=(d.tenant.plan==='paid')?'paid':'free';var pb=$('plan-badge'),up=$('upgrade-link');if(pb){pb.textContent=(currentPlan==='paid')?'Plano Pago':'Plano Grátis';pb.classList.toggle('paid',currentPlan==='paid');}if(up)up.style.display=(currentPlan==='paid')?'none':'';applyPlanLocks();showPlanNotice('central');}
     return true;
   }catch(e){ location.href='/login.html'; return false; }
 }
