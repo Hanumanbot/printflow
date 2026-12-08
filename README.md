@@ -25,9 +25,10 @@ O dashboard (`/app.html`) tem botão ☀️/🌙 no topo. O tema é salvo em `lo
 
 - **Grátis:** Pedidos em andamento, Pedidos finalizados, Estoque, Financeiro, pagamento no PIX ou em até 21x no cartão de crédito.
 - **Plano Pago:** tudo do grátis + todas as funções disponibilizadas, taxas de cartão menores, planos com antecipação e sem antecipação.
-- O plano fica em `tenants.plan` (`free` por padrão; `GET /api/plans` retorna os planos e `GET /api/auth/me` inclui o plano do tenant). No dashboard aparece um selo com o plano atual e um botão "Fazer upgrade" para `/#planos`.
-- **Gate suave:** no plano Grátis, ao abrir uma função do Plano Pago (Geradores, Studio 3D, Ferramentas avançadas, Vitrine, Consignados, Ensino) aparece um aviso no topo do painel, mas o uso continua liberado.
-- **Checkout/pagamento do Plano Pago ainda não existe** — é o próximo passo. Não há gateway, link de pagamento nem bloqueio por plano implementados.
+- O plano fica em `tenants.plan` (`free` por padrão; `GET /api/plans` retorna os planos e `GET /api/auth/me` inclui o plano do tenant). No dashboard aparece um selo com o plano atual e um botão "Fazer upgrade" — os dois abrem a tela de pagamento.
+- **Trava do plano Grátis:** todas as funções aparecem à mostra, mas as do Plano Pago (Geradores, Studio 3D, Ferramentas avançadas, Vitrine, Consignados, Ensino) exibem um pequeno cadeado vermelho no canto do bloco quando o plano é Grátis; Pedidos, Estoque, Financeiro, Orçamento, Calculadora 3D e Configurações continuam livres. Clicar numa função com cadeado (ou num item pago do menu lateral) abre a tela de pagamento em vez da função. No plano Pago não há cadeados e tudo abre normalmente. Se o plano não puder ser lido, o dashboard trata como Grátis (cadeados visíveis) em vez de quebrar.
+- **Tela de pagamento (modal em `public/app.html`):** título "Assine o Plano Pago", 3 períodos selecionáveis (Mensal R$ 19,90/mês, Semestral R$ 107,90 com 10% OFF, Anual R$ 199,00 com 17% OFF, com o total de cada opção e o parcelamento em até 21x no cartão), lista de vantagens do Plano Pago e formas de pagamento Pix (QR code / copia e cola no app do banco) e Cartão de crédito em até 21x. Funciona em tema claro e escuro.
+- **Checkout/pagamento ainda não conectado:** a tela de pagamento não coleta dados de cartão (não há nenhum campo de número de cartão/CVV) e o botão "Assinar Plano Pago" só exibe o aviso de que o checkout ainda não está conectado e que o próximo passo é ligar um gateway de pagamento. Não há gateway, chave Pix, link de pagamento nem cobrança — a escolha do gateway é o próximo passo.
 
 ## O que tem
 
