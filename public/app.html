@@ -107,7 +107,14 @@
   .topbar h1{font-size:27px;font-weight:800;letter-spacing:-.025em;margin:0;line-height:1.15}
   .topbar p{margin:3px 0 0;color:var(--ink-2);font-size:14px}
   .topbar .spacer{flex:1}
-  .avatar{width:42px;height:42px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none}
+  .avatar{width:42px;height:42px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none;overflow:hidden}
+  .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+  .profile-photo-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:6px 0 4px}
+  .profile-photo{width:112px;height:112px;border-radius:50%;border:2px solid var(--line);background:var(--surface-2);flex:none;overflow:hidden}
+  .profile-photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .profile-photo.initial{display:grid;place-items:center;font-size:44px;font-weight:800;color:var(--teal);background:var(--teal-soft)}
+  .profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+  @media (max-width:760px){.profile-grid{grid-template-columns:1fr}}
   .user-chip{display:flex;align-items:center;gap:10px}
   .user-chip .who{text-align:right;line-height:1.25}
   .user-chip .who b{display:block;font-size:13.5px}
@@ -218,6 +225,7 @@
 <button data-s="studio"><span class="nic">🧊</span>Studio 3D</button>
 <button data-s="calc"><span class="nic">🧮</span>Calculadora 3D</button>
 <button data-s="config"><span class="nic">⚙️</span>Configurações</button>
+<button data-s="perfil"><span class="nic">👤</span>Meu perfil</button>
 </nav>
 <div class="side-card"><b>Seus dados no servidor</b><p>Pedidos, estoque e financeiro ficam salvos no banco da VPS.</p></div>
 </aside>
@@ -387,6 +395,26 @@
 <button class="primary" onclick="saveSettings()">Salvar configurações</button><p class="muted" id="cfg-status"></p>
 <h3>Atualizações</h3><p class="muted">Versão 1.0.0 — Central de funções, Studio 3D, geradores com STL e deploy para VPS.</p>
 <h3>Parceiro / Afiliado</h3><p class="muted">Cadastro de lojas parceiras de consignação, na tela Consignados.</p></div></section>
+<section id="s-perfil"><div class="card"><h2>Meu perfil</h2>
+<p class="muted">Seus dados de acesso. O e-mail vem da conta Google e não pode ser alterado por aqui. O telefone não vem do Google — cadastre-o aqui.</p>
+<div class="profile-photo-wrap">
+<div class="profile-photo initial" id="pf-photo">?</div>
+<div>
+<button class="primary" type="button" onclick="$('pf-file').click()">Trocar foto</button>
+<button class="ghost" type="button" id="pf-remove" onclick="removeProfilePhoto()" style="display:none">Remover foto</button>
+<input type="file" id="pf-file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="onProfilePhotoChange(this)">
+<p class="muted">PNG, JPEG ou WebP, no máximo 2 MB. A foto aparece no topo do painel.</p>
+</div>
+</div>
+<div class="profile-grid">
+<div><label>Nome</label><input id="pf-name" placeholder="Seu nome"></div>
+<div><label>E-mail (Google)</label><input id="pf-email" readonly></div>
+<div><label>Telefone / WhatsApp</label><input id="pf-phone" placeholder="(27) 99999-9999" inputmode="tel" oninput="maskPhone(this)"></div>
+<div><label>Nome da oficina</label><input id="pf-workshop" placeholder="Nome da oficina"></div>
+</div>
+<p class="muted">Plano atual: <b id="pf-plan">Plano Grátis</b></p>
+<button class="primary" type="button" onclick="saveProfile()">Salvar perfil</button><p class="muted" id="pf-status"></p>
+</div></section>
 </main>
 <footer><span>3D System — Gestão para Impressão 3D</span><span class="mono">3dsystem.app</span></footer>
 </div>
@@ -471,6 +499,70 @@ async function checkAuth(){
   }catch(e){ location.href='/login.html'; return false; }
 }
 async function logout(){ try{ await fetch('/api/auth/logout',{method:'POST'}); }catch(e){} location.href='/login.html'; }
+
+// ---------- Perfil do usuário (Meu perfil) ----------
+// O telefone não vem do login do Google: é cadastrado aqui e salvo em users.phone.
+// A foto cadastrada tem prioridade sobre a foto do Google; remover volta para a do Google.
+var currentProfile=null, pendingPhotoDataUrl=null;
+function setAvatar(url,name){var av=$('user-avatar');if(!av)return;if(url){av.innerHTML='<img src="'+esc(url)+'" alt="">';}else{av.textContent=(name||'U').trim().charAt(0).toUpperCase();}}
+function setProfilePhoto(url,name){var el=$('pf-photo');if(!el)return;if(url){el.classList.remove('initial');el.innerHTML='<img src="'+esc(url)+'" alt="Foto do perfil">';}else{el.classList.add('initial');el.textContent=(name||'U').trim().charAt(0).toUpperCase();}}
+function formatPhone(d){d=(d||'').replace(/\D/g,'').slice(0,11);if(d.length>6)return '('+d.slice(0,2)+') '+d.slice(2,7)+'-'+d.slice(7);if(d.length>2)return '('+d.slice(0,2)+') '+d.slice(2);if(d.length>0)return '('+d;return '';}
+function maskPhone(el){el.value=formatPhone(el.value);}
+async function loadProfile(){
+  try{
+    const r=await fetch('/api/profile');
+    if(!r.ok)return;
+    const d=await r.json();currentProfile=d;
+    if($('pf-name'))$('pf-name').value=d.name||'';
+    if($('pf-email'))$('pf-email').value=d.email||'';
+    if($('pf-phone'))$('pf-phone').value=formatPhone(d.phone||'');
+    if($('pf-workshop'))$('pf-workshop').value=(d.tenant&&d.tenant.name)||'';
+    if($('pf-plan'))$('pf-plan').textContent=(d.tenant&&d.tenant.plan==='paid')?'Plano Pago':'Plano Grátis';
+    var url=d.photo_url||d.picture||null;
+    setProfilePhoto(url,d.name||d.email);
+    setAvatar(url,d.name||d.email);
+    if($('pf-remove'))$('pf-remove').style.display=d.photo_url?'':'none';
+    pendingPhotoDataUrl=null;
+  }catch(e){}
+}
+function onProfilePhotoChange(input){
+  var f=input.files&&input.files[0];if(!f)return;
+  var st=$('pf-status');
+  if(['image/png','image/jpeg','image/webp'].indexOf(f.type)===-1){if(st)st.textContent='Use uma imagem PNG, JPEG ou WebP.';input.value='';return;}
+  if(f.size>2*1024*1024){if(st)st.textContent='A foto deve ter no máximo 2 MB.';input.value='';return;}
+  var rd=new FileReader();
+  rd.onload=function(){pendingPhotoDataUrl=rd.result;setProfilePhoto(rd.result,currentProfile?currentProfile.name:'');if(st)st.textContent='Pré-visualização pronta — clique em "Salvar perfil" para confirmar.';};
+  rd.readAsDataURL(f);
+}
+async function saveProfile(){
+  var st=$('pf-status');if(st)st.textContent='Salvando…';
+  try{
+    if(pendingPhotoDataUrl){
+      const r=await fetch('/api/profile/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({photo:pendingPhotoDataUrl})});
+      const dj=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error((dj&&dj.error)||('HTTP '+r.status));
+      pendingPhotoDataUrl=null;
+    }
+    const body={name:$('pf-name').value.trim(),phone:($('pf-phone').value||'').replace(/\D/g,''),tenant_name:$('pf-workshop').value.trim()};
+    const r2=await fetch('/api/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d2=await r2.json().catch(()=>({}));
+    if(!r2.ok)throw new Error((d2&&d2.error)||('HTTP '+r2.status));
+    await loadProfile();
+    var un=$('user-name'),tn=$('tenant-name');
+    if(un&&currentProfile)un.textContent=currentProfile.name||currentProfile.email||'Usuário';
+    if(tn&&currentProfile&&currentProfile.tenant)tn.textContent=currentProfile.tenant.name||'Minha oficina';
+    if(st)st.textContent='Perfil salvo.';
+  }catch(e){if(st)st.textContent='Não foi possível salvar: '+e.message;}
+}
+async function removeProfilePhoto(){
+  var st=$('pf-status');
+  try{
+    const r=await fetch('/api/profile/photo',{method:'DELETE'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    pendingPhotoDataUrl=null;await loadProfile();
+    if(st)st.textContent='Foto removida — voltando a usar a foto do Google.';
+  }catch(e){if(st)st.textContent='Não foi possível remover a foto: '+e.message;}
+}
 
 // ---------- mesh / STL ----------
 function tri(a,b,c){return [a,b,c];}
@@ -609,7 +701,7 @@ document.addEventListener('change',e=>{if(e.target&&e.target.id==='studio-file')
 function convertStudio(fmt){if(!currentMesh.length){alert('Carregue um modelo primeiro');return;}if(fmt==='stl')downloadSTL('modelo-convertido.stl',currentMesh);else if(fmt==='obj')downloadBlob('modelo-convertido.obj',new Blob([meshToOBJ(currentMesh)],{type:'text/plain'}));else if(fmt==='ply')downloadBlob('modelo-convertido.ply',new Blob([meshToPLY(currentMesh)],{type:'text/plain'}));else if(fmt==='3mf')downloadBlob('modelo-convertido.3mf',meshTo3MF(currentMesh));}
 function doCut(){if(!currentMesh.length){alert('Carregue um modelo primeiro');return;}const axis=$('cut-axis').value,pos=Number($('cut-pos').value||10);const parts=clipMesh(currentMesh,axis,pos);downloadSTL('modelo-parte-a.stl',parts[0]);downloadSTL('modelo-parte-b.stl',parts[1]);$('studio-info').textContent='Corte em '+axis.toUpperCase()+' = '+pos+' mm — parte A '+meshVolume(parts[0]).toFixed(2)+' cm³, parte B '+meshVolume(parts[1]).toFixed(2)+' cm³';}
 applyTheme(document.documentElement.getAttribute('data-theme')||'light');
-checkAuth().then(function(ok){ if(ok){ initViewer(); refreshAll(); } });
+checkAuth().then(function(ok){ if(ok){ initViewer(); refreshAll(); loadProfile(); } });
 </script>
 </body>
 </html>
