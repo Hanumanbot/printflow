@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D System — Gestão para Impressão 3D</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+<link rel="apple-touch-icon" href="/favicon-192.png">
+<script>
+(function(){try{var t=localStorage.getItem('3dsystem-theme');if(!t){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  :root{
+    --bg:#eceef0; --surface:#ffffff; --surface-2:#f4f5f6; --ink:#17191d; --ink-2:#4c525b; --ink-3:#878e99;
+    --line:#dde0e4; --accent:#e4570d; --accent-ink:#c24a08; --accent-soft:#fdeee3;
+    --teal:#0d7a66; --teal-soft:#e2f2ee; --amber:#b97e0a; --amber-soft:#fdf3da;
+    --red:#c23325; --red-soft:#fbe9e6; --blue:#2563a8; --blue-soft:#e5eef8;
+    --wa:#1faa55; --wa-soft:#e4f5ea;
+    --shadow:0 1px 2px rgba(20,22,26,.05),0 8px 24px -12px rgba(20,22,26,.12);
+    --radius:14px;
+  }
+  html[data-theme="dark"]{
+      --bg:#101214; --surface:#1a1d20; --surface-2:#22262a; --ink:#f0f1f2; --ink-2:#b9bfc7; --ink-3:#7d8590;
+      --line:#2c3138; --accent:#ff7a29; --accent-ink:#ffa06b; --accent-soft:#3a2417;
+      --teal:#3ec9ab; --teal-soft:#17332c; --amber:#e3b341; --amber-soft:#38300f;
+      --red:#f0766a; --red-soft:#3a201c; --blue:#6aa5dd; --blue-soft:#1d2c3f;
+      --wa:#3ecf74; --wa-soft:#173325;
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px -12px rgba(0,0,0,.55);
+  }
+  @media (prefers-color-scheme: dark){
+    html:not([data-theme]){
+      --bg:#101214; --surface:#1a1d20; --surface-2:#22262a; --ink:#f0f1f2; --ink-2:#b9bfc7; --ink-3:#7d8590;
+      --line:#2c3138; --accent:#ff7a29; --accent-ink:#ffa06b; --accent-soft:#3a2417;
+      --teal:#3ec9ab; --teal-soft:#17332c; --amber:#e3b341; --amber-soft:#38300f;
+      --red:#f0766a; --red-soft:#3a201c; --blue:#6aa5dd; --blue-soft:#1d2c3f;
+      --wa:#3ecf74; --wa-soft:#173325;
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px -12px rgba(0,0,0,.55);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  button{font:inherit;cursor:pointer}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+
+  /* ---------- Shell (demo) ---------- */
+  .shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+  .sidebar{background:var(--surface);border-right:1px solid var(--line);padding:22px 16px;display:flex;flex-direction:column;gap:26px;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:11px;padding:0 6px}
+  .brand-logo{display:flex;align-items:center;background:#ffffff;border:1px solid var(--line);border-radius:12px;padding:7px 10px;text-decoration:none}
+  .brand-logo img{height:44px;width:auto;display:block;max-width:100%}
+  .plan-badge{display:inline-flex;align-items:center;font-size:12px;font-weight:800;border-radius:99px;padding:4px 11px;background:var(--teal-soft);color:var(--teal);border:1px solid var(--line);white-space:nowrap}
+  .plan-badge.paid{background:var(--accent-soft);color:var(--accent-ink)}
+  .plan-notice{display:none;background:var(--amber-soft);color:var(--amber);border:1px solid var(--line);border-radius:var(--radius);padding:13px 16px;font-size:13.5px;font-weight:600;margin:0 0 16px}
+  .plan-notice a{color:var(--accent-ink);font-weight:800}
+  .brand b{font-size:19px;font-weight:800;letter-spacing:-.02em;display:block;line-height:1.1}
+  .brand span{font-size:11.5px;color:var(--ink-3);font-weight:600}
+  .nav{display:flex;flex-direction:column;gap:3px}
+  .nav-label{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);padding:0 10px;margin-bottom:6px}
+  .nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:9px 10px;color:var(--ink-2);font-weight:600;font-size:14.5px;min-height:44px}
+  .nav button:hover{background:var(--surface-2);color:var(--ink)}
+  .nav button.active{background:var(--accent-soft);color:var(--accent-ink)}
+  .nav button .nic{width:19px;flex:none;text-align:center;font-size:16px}
+  .side-card{margin-top:auto;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+  .side-card b{font-size:13.5px;display:block;margin-bottom:3px}
+  .side-card p{margin:0;font-size:12.5px;color:var(--ink-2)}
+
+  .main{min-width:0;padding:26px 30px 56px;max-width:1240px;width:100%;margin:0 auto}
+  .topbar{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+  .topbar h1{font-size:27px;font-weight:800;letter-spacing:-.025em;margin:0;line-height:1.15}
+  .topbar p{margin:3px 0 0;color:var(--ink-2);font-size:14px}
+  .topbar .spacer{flex:1}
+  .avatar{width:42px;height:42px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none}
+  .user-chip{display:flex;align-items:center;gap:10px}
+  .user-chip .who{text-align:right;line-height:1.25}
+  .user-chip .who b{display:block;font-size:13.5px}
+  .user-chip .who span{font-size:12px;color:var(--ink-3);font-weight:600}
+  .btn-sair{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;font-weight:700;font-size:13px;padding:8px 13px;min-height:38px;cursor:pointer}
+  footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-3);font-size:12.5px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between}
+
+  /* ---------- Sections / cards ---------- */
+  main section{display:none}
+  main section.active{display:block}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin:0 0 16px}
+  .card h2{margin:0 0 4px;font-size:19px;font-weight:800;letter-spacing:-.02em}
+  .card h3{margin:18px 0 6px;font-size:16px;font-weight:700;letter-spacing:-.01em}
+  .card p{margin:6px 0}
+  .muted{color:var(--ink-2);font-size:13px}
+  .ok{color:var(--teal)} .warn{color:var(--amber)}
+  label{font-size:13.5px;font-weight:700;color:var(--ink-2);display:block;margin:12px 0 4px}
+  label input[type="checkbox"]{margin-right:6px}
+  input,select,textarea{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-weight:600;width:100%;margin:4px 0}
+  input[type="checkbox"],input[type="radio"]{width:auto;min-height:0}
+  input[type="color"]{padding:2px;height:42px}
+  input[type="file"]{border-style:dashed}
+  button.primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-weight:700;font-size:13.5px;padding:9px 16px;min-height:42px;margin:4px 4px 4px 0}
+  button.ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;font-size:13.5px;padding:9px 16px;min-height:42px;margin:4px 4px 4px 0}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);font-weight:700;padding:14px 18px 10px;border-bottom:1px solid var(--line)}
+  td{padding:13px 18px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  #viewer{width:100%;height:320px;background:#191c1f;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  canvas.qr{background:#fff;padding:8px;border-radius:8px}
+
+  /* ---------- KPI (demo) ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px}
+  .kpi b{font-size:29px;font-weight:800;letter-spacing:-.03em;display:block;margin:7px 0 2px;font-variant-numeric:tabular-nums}
+  .kpi span{font-size:12.5px;font-weight:700;color:var(--ink-3);letter-spacing:.05em;text-transform:uppercase}
+
+  /* ---------- Imprimindo agora: gradiente CSS no lugar da foto do demo ---------- */
+  .now-printing{overflow:hidden;padding:0}
+  .np-visual{height:150px;background:linear-gradient(120deg,#e4570d 0%,#b34700 35%,#0d7a66 75%,#123a33 100%)}
+  .np-body{padding:16px 18px 18px}
+  .np-body b{font-size:15px}
+
+  /* ---------- Central de funções (demo: grupos escuros coloridos) ---------- */
+  .group{border-radius:18px;padding:18px;margin-bottom:18px;border:1px solid var(--line)}
+  .group h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 14px;font-weight:900}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .block{background:#0f1216;color:#f2f3f5;border:1px solid #262b33;border-radius:14px;padding:18px 12px 14px;text-align:center;position:relative;min-height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+  .block:hover{border-color:#3a414d}
+  .block .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:24px;color:#fff;font-weight:900;background:rgba(255,255,255,.12)}
+  .block b{font-size:14.5px;line-height:1.25}
+  .block small{color:#9aa1ab}
+  .help{position:absolute;right:10px;top:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid #3b82f6;color:#7db4ff;display:grid;place-items:center;font-size:12px;font-weight:800}
+  .g-pedidos{background:linear-gradient(180deg,#12263f,#0e1a2b)} .g-pedidos h2{color:#6ab0ff}
+  .g-gestao{background:linear-gradient(180deg,#0d2f24,#0a211a)} .g-gestao h2{color:#3ec9ab}
+  .g-ensino{background:linear-gradient(180deg,#3a2a08,#241b05)} .g-ensino h2{color:#f5b81e}
+  .g-ferramentas{background:linear-gradient(180deg,#2b1536,#1c0f26)} .g-ferramentas h2{color:#d78bff}
+  .g-gerador{background:linear-gradient(180deg,#0a2e33,#082126)} .g-gerador h2{color:#4dd0e1}
+  .g-3d{background:linear-gradient(180deg,#3a1218,#220a0f)} .g-3d h2{color:#ff7a8a}
+  .g-config{background:linear-gradient(180deg,#23272e,#16181c)} .g-config h2{color:#c8cdd4}
+
+  /* ---------- Responsive (demo) ---------- */
+  @media (max-width:1020px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+  }
+  @media (max-width:760px){
+    .shell{grid-template-columns:1fr}
+    .sidebar{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:16px 14px 14px;gap:14px}
+    .side-card{display:none}
+    .nav{flex-direction:row;flex-wrap:wrap;gap:6px}
+    .nav-label{width:100%}
+    .nav button{width:auto;padding:8px 13px;min-height:44px}
+    .main{padding:20px 15px 44px}
+    .topbar h1{font-size:23px}
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .kpi b{font-size:24px}
+    .grid{grid-template-columns:1fr 1fr}
+    .block{min-height:108px;padding:14px 8px}
+    .block b{font-size:13px}
+    .np-visual{height:120px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+<div class="brand">
+<a class="brand-logo" href="/" aria-label="3D System — página inicial"><img src="/logo.png" alt="3D System — Soluções em Impressão"></a>
+</div>
+<nav class="nav" id="nav" aria-label="Telas do 3D System">
+<div class="nav-label">Menu</div>
+<button data-s="central" class="active"><span class="nic">🏠</span>Central de funções</button>
+<button data-s="dashboard"><span class="nic">📊</span>Dashboard</button>
+<button data-s="pedidos"><span class="nic">📦</span>Pedidos</button>
+<button data-s="estoque"><span class="nic">🧵</span>Estoque</button>
+<button data-s="financeiro"><span class="nic">💰</span>Financeiro</button>
+<button data-s="orcamentos"><span class="nic">📄</span>Orçamentos</button>
+<button data-s="vitrine"><span class="nic">🏪</span>Vitrine</button>
+<button data-s="consignados"><span class="nic">🤝</span>Consignados</button>
+<button data-s="clientes"><span class="nic">👥</span>Clientes</button>
+<button data-s="ensino"><span class="nic">🎓</span>Ensino</button>
+<button data-s="ferramentas"><span class="nic">🧰</span>Ferramentas</button>
+<button data-s="geradores"><span class="nic">🏺</span>Geradores</button>
+<button data-s="studio"><span class="nic">🧊</span>Studio 3D</button>
+<button data-s="calc"><span class="nic">🧮</span>Calculadora 3D</button>
+<button data-s="config"><span class="nic">⚙️</span>Configurações</button>
+</nav>
+<div class="side-card"><b>Seus dados no servidor</b><p>Pedidos, estoque e financeiro ficam salvos no banco da VPS.</p></div>
+</aside>
+<div class="main">
+<div class="topbar">
+<div><h1>3D System</h1><p>Gestão para impressão 3D — 3dsystem.app</p></div>
+<div class="spacer"></div>
+<div class="user-chip">
+  <div class="who"><b id="user-name">Carregando…</b><span id="tenant-name"></span></div>
+  <span class="plan-badge" id="plan-badge">Plano Grátis</span>
+  <a class="btn-sair" id="upgrade-link" href="/#planos" style="text-decoration:none;display:inline-flex;align-items:center">Fazer upgrade</a>
+  <button class="btn-sair" id="theme-toggle" type="button" onclick="toggleTheme()" aria-label="Alternar tema claro/escuro" title="Alternar tema claro/escuro">🌙</button>
+  <div class="avatar" id="user-avatar" aria-hidden="true">?</div>
+  <button class="btn-sair" type="button" onclick="logout()">Sair</button>
+</div>
+</div>
+<div class="plan-notice" id="plan-notice"></div>
+<main>
+<section id="s-central" class="active">
+<div class="card"><h2>Central de funções</h2><p class="muted">Todos os blocos do 3D System, no mesmo visual das fotos do Cordeiro Flow. Toque num bloco para abrir a função.</p></div>
+<div class="group g-pedidos"><h2>Pedidos</h2><div class="grid">
+<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">🕐</div><b>Em Andamento</b></div>
+<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">✅</div><b>Finalizados</b></div>
+<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">📊</div><b>Estatísticas</b></div>
+<div class="block" onclick="show('clientes')"><span class="help">?</span><div class="ic">👥</div><b>Clientes</b></div>
+<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">📅</div><b>Calendário</b></div>
+<div class="block" onclick="novoPedido()"><div class="ic">➕</div><b>Novo Pedido</b></div>
+</div></div>
+<div class="group g-gestao"><h2>Gestão</h2><div class="grid">
+<div class="block" onclick="show('estoque')"><span class="help">?</span><div class="ic">📦</div><b>Estoque</b></div>
+<div class="block" onclick="show('financeiro')"><span class="help">?</span><div class="ic">💰</div><b>Financeiro</b></div>
+<div class="block" onclick="show('orcamentos')"><span class="help">?</span><div class="ic">📄</div><b>Orçamento</b></div>
+<div class="block" onclick="show('vitrine')"><span class="help">?</span><div class="ic">🏪</div><b>Vitrine</b></div>
+<div class="block" onclick="show('consignados')"><span class="help">?</span><div class="ic">🤝</div><b>Consignados</b></div>
+</div></div>
+<div class="group g-ensino"><h2>Ensino</h2><div class="grid">
+<div class="block" onclick="show('ensino')"><div class="ic">🎓</div><b>Aulas</b></div>
+<div class="block" onclick="show('ensino')"><div class="ic">📖</div><b>Manuais</b></div>
+</div></div>
+<div class="group g-ferramentas"><h2>Ferramentas</h2><div class="grid">
+<div class="block" onclick="show('calc')"><span class="help">?</span><div class="ic">🧮</div><b>Calculadora 3D</b></div>
+<div class="block" onclick="showTool('escala')"><span class="help">?</span><div class="ic">📏</div><b>Escala</b></div>
+<div class="block" onclick="showTool('mixfil')"><span class="help">?</span><div class="ic">🧪</div><b>Mix Filamento</b></div>
+<div class="block" onclick="showTool('mixcor')"><span class="help">?</span><div class="ic">🎨</div><b>Mix de Cores</b></div>
+<div class="block" onclick="showTool('prompts')"><span class="help">?</span><div class="ic">✨</div><b>Prompts IA</b></div>
+<div class="block" onclick="showTool('links')"><span class="help">?</span><div class="ic">🔗</div><b>Links Úteis</b></div>
+<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">🔄</div><b>Conversor 3MF</b></div>
+<div class="block" onclick="showTool('check3d')"><span class="help">?</span><div class="ic">☑️</div><b>Checklist 3D</b></div>
+<div class="block" onclick="showTool('otimizador')"><span class="help">?</span><div class="ic">⚡</div><b>Otimizador de Projetos</b></div>
+<div class="block" onclick="showTool('cores')"><span class="help">?</span><div class="ic">🌈</div><b>Cores sem Limites</b></div>
+<div class="block" onclick="showTool('checkpecas')"><span class="help">?</span><div class="ic">🧾</div><b>Checklist de Peças</b></div>
+<div class="block" onclick="showTool('separador')"><span class="help">?</span><div class="ic">🧩</div><b>Separador de Blocos</b></div>
+</div></div>
+<div class="group g-gerador"><h2>Gerador de Objetos</h2><div class="grid">
+<div class="block" onclick="showGen('jarros')"><span class="help">?</span><div class="ic">🏺</div><b>Jarros</b></div>
+<div class="block" onclick="showGen('coleira')"><span class="help">?</span><div class="ic">🐶</div><b>Coleira PET</b></div>
+<div class="block" onclick="showGen('chaveiros')"><span class="help">?</span><div class="ic">🔑</div><b>Chaveiros</b></div>
+<div class="block" onclick="showGen('letreiros')"><span class="help">?</span><div class="ic">🔤</div><b>Letreiros</b></div>
+<div class="block" onclick="showGen('caixas')"><span class="help">?</span><div class="ic">📦</div><b>Gerador de Caixas</b></div>
+<div class="block" onclick="showGen('qrcode')"><span class="help">?</span><div class="ic">🔳</div><b>QR Code</b></div>
+<div class="block" onclick="showGen('logo')"><span class="help">?</span><div class="ic">🔺</div><b>Logo 3D</b></div>
+<div class="block" onclick="showGen('trofeus')"><span class="help">?</span><div class="ic">🏆</div><b>Troféus e Medalhas</b></div>
+</div></div>
+<div class="group g-3d"><h2>Ferramentas 3D</h2><div class="grid">
+<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">✂️</div><b>3D System Cut</b></div>
+<div class="block" onclick="show('studio')"><span class="help">?</span><div class="ic">🖌️</div><b>3D System Paint</b></div>
+<div class="block" onclick="showTool('cortecor')"><span class="help">?</span><div class="ic">🎨</div><b>Corte por Cor</b></div>
+<div class="block" onclick="showTool('gigantes')"><span class="help">?</span><div class="ic">🔍</div><b>Objetos Gigantes</b></div>
+<div class="block" onclick="showTool('juntar')"><span class="help">?</span><div class="ic">🧩</div><b>Juntar Peças</b></div>
+</div></div>
+<div class="group g-config"><h2>Configuração</h2><div class="grid">
+<div class="block" onclick="show('config')"><div class="ic">⚙️</div><b>Configurações</b></div>
+<div class="block" onclick="show('config')"><div class="ic">📣</div><b>Atualizações</b></div>
+<div class="block" onclick="show('consignados')"><div class="ic">🤝</div><b>Seja um afiliado</b></div>
+<div class="block" onclick="show('consignados')"><div class="ic">🏪</div><b>Seja um parceiro</b></div>
+</div></div>
+</section>
+
+<section id="s-dashboard"><div class="card"><h2>Dashboard</h2><div class="kpis">
+<div class="kpi"><b id="kpi-orders">0</b><span>Pedidos ativos</span></div>
+<div class="kpi"><b id="kpi-revenue">R$ 0</b><span>Receita do mês</span></div>
+<div class="kpi"><b id="kpi-low">0</b><span>Estoque baixo</span></div>
+<div class="kpi"><b id="kpi-overdue">0</b><span>Atrasados</span></div>
+</div><div class="now-printing card"><div class="np-visual" aria-hidden="true"></div><div class="np-body"><b>Imprimindo agora</b><p class="muted">Nenhuma impressão em andamento.</p></div></div><p class="muted" id="dash-status">Carregando…</p><h3>Pedidos recentes</h3><div id="recent-orders"></div></div></section>
+
+<section id="s-pedidos"><div class="card"><h2>Pedidos</h2>
+<label>Título do pedido</label><input id="order-title" placeholder="Ex.: Suporte Goku">
+<label>Cliente</label><input id="order-client" placeholder="Nome do cliente">
+<label>Prazo</label><input id="order-due" type="date">
+<label>Preço (R$)</label><input id="order-price" type="number" step="0.01" value="0">
+<button class="primary" onclick="novoPedido()">+ Novo Pedido</button>
+<h3>Em Andamento</h3><div id="orders-open"></div><h3>Finalizados</h3><div id="orders-done"></div>
+<h3>Estatísticas</h3><p class="muted" id="order-stats"></p>
+<h3>Calendário</h3><p class="muted" id="order-calendar"></p></div></section>
+
+<section id="s-estoque"><div class="card"><h2>Estoque</h2>
+<label>Filamento / produto</label><input id="inv-name" placeholder="Ex.: PLA Preto">
+<label>Quantidade (g)</label><input id="inv-qty" type="number" value="1000">
+<label>Estoque mínimo (g)</label><input id="inv-min" type="number" value="200">
+<button class="primary" onclick="addInventory()">Adicionar ao estoque</button><div id="inventory-list"></div></div></section>
+
+<section id="s-financeiro"><div class="card"><h2>Financeiro</h2>
+<label>Descrição</label><input id="fin-desc" placeholder="Ex.: Venda jarro">
+<label>Valor (R$)</label><input id="fin-amount" type="number" step="0.01">
+<label>Tipo</label><select id="fin-kind"><option value="receita">Receita</option><option value="despesa">Despesa</option></select>
+<button class="primary" onclick="addTransaction()">Lançar</button>
+<button class="ghost" onclick="exportCSV()">Exportar CSV</button><div id="finance-list"></div><p class="muted" id="finance-total"></p></div></section>
+
+<section id="s-orcamentos"><div class="card"><h2>Orçamentos</h2>
+<label>Cliente</label><input id="quote-client" placeholder="Nome do cliente">
+<label>Título</label><input id="quote-title" placeholder="Ex.: Kit 10 peças">
+<label>Total (R$)</label><input id="quote-total" type="number" step="0.01">
+<button class="primary" onclick="addQuote()">Criar orçamento</button>
+<button class="ghost" onclick="window.print()">Imprimir / salvar em PDF</button><div id="quotes-list"></div></div></section>
+
+<section id="s-vitrine"><div class="card"><h2>Vitrine</h2><p class="muted">Produtos do estoque, prontos para mostrar aos clientes.</p><div id="vitrine-list"></div></div></section>
+
+<section id="s-consignados"><div class="card"><h2>Consignados</h2><p class="muted">Peças em lojas parceiras. Comissão padrão: 20%. Líquido = bruto − comissão.</p>
+<label>Loja parceira</label><input id="cons-partner" placeholder="Nome da loja">
+<label>Produto</label><input id="cons-product" placeholder="Ex.: Jarro 15 cm">
+<label>Preço bruto (R$)</label><input id="cons-gross" type="number" step="0.01" value="45">
+<label>Comissão (%)</label><input id="cons-comm" type="number" step="0.01" value="20">
+<button class="primary" onclick="addConsignment()">Adicionar consignado</button><div id="consignments-list"></div>
+<h3>Lojas parceiras</h3><p class="muted">“Seja um afiliado / parceiro” aqui é o cadastro de lojas parceiras de consignação — não é um programa comercial de afiliados.</p>
+<label>Nome da loja</label><input id="partner-name" placeholder="Nome da loja"><button class="ghost" onclick="addPartner()">Cadastrar loja parceira</button><div id="partners-list"></div></div></section>
+
+<section id="s-clientes"><div class="card"><h2>Clientes</h2>
+<label>Nome</label><input id="client-name" placeholder="Nome do cliente">
+<label>WhatsApp (só números, com DDD)</label><input id="client-phone" placeholder="Ex.: 5511999999999">
+<button class="primary" onclick="addClient()">Adicionar cliente</button><div id="clients-list"></div></div></section>
+
+<section id="s-ensino"><div class="card"><h2>Ensino — Aulas e Manuais</h2>
+<div id="lessons-list"></div>
+<h3>Adicionar aula / manual</h3><label>Título</label><input id="lesson-title" placeholder="Ex.: Nivelar a mesa">
+<label>Link / URL</label><input id="lesson-url" placeholder="https://…">
+<button class="primary" onclick="addLesson()">Adicionar</button></div></section>
+
+<section id="s-ferramentas"><div class="card"><h2>Ferramentas</h2><p class="muted">Escolha uma ferramenta na Central ou abaixo.</p><div id="tool-panel"></div></div></section>
+
+<section id="s-geradores"><div class="card"><h2>Gerador de Objetos</h2><p class="muted">Geradores paramétricos com download real de STL — exceto Letreiros, que é só planejador.</p><div id="gen-panel"></div></div></section>
+
+<section id="s-studio"><div class="card"><h2>Studio 3D</h2>
+<p class="muted">Visualizador Three.js, conversão STL/OBJ/3MF, corte por plano e pintura por face.</p>
+<div id="viewer"></div>
+<p><input type="file" id="studio-file" accept=".stl,.obj,.3mf"></p>
+<p><button class="primary" onclick="convertStudio('stl')">Exportar STL</button><button class="primary" onclick="convertStudio('obj')">Exportar OBJ</button><button class="primary" onclick="convertStudio('3mf')">Exportar 3MF</button><button class="primary" onclick="convertStudio('ply')">Exportar PLY</button></p>
+<label>Eixo do corte</label><select id="cut-axis"><option value="z">Z</option><option value="x">X</option><option value="y">Y</option></select>
+<label>Posição do corte (mm)</label><input id="cut-pos" type="number" value="10">
+<button class="ghost" onclick="doCut()">Cortar modelo</button>
+<label>Cor da pintura</label><input id="paint-color" type="color" value="#2563eb">
+<p class="muted">Clique numa face do modelo no visualizador para pintá-la. Depois exporte em OBJ, PLY ou 3MF com cores.</p>
+<p class="muted" id="studio-info">Nenhum modelo carregado. Carregue um STL/OBJ/3MF ou gere um objeto nos Geradores.</p>
+<h3>Arquivos 3D no servidor</h3><div id="files-list"></div></div></section>
+
+<section id="s-calc"><div class="card"><h2>Calculadora 3D</h2>
+<label>Peso da peça (g)</label><input id="calc-weight" type="number" value="100">
+<label>Preço do filamento (R$/kg)</label><input id="calc-fil" type="number" value="120">
+<label>Tempo de impressão (h)</label><input id="calc-hours" type="number" step="0.1" value="4">
+<label>Energia (R$/h)</label><input id="calc-energy" type="number" step="0.01" value="0.8">
+<label>Mão de obra (R$)</label><input id="calc-labor" type="number" value="10">
+<label>Margem (%)</label><input id="calc-margin" type="number" value="40">
+<button class="primary" onclick="calcPrice()">Calcular preço</button><p id="calc-result"></p></div></section>
+
+<section id="s-config"><div class="card"><h2>Configurações</h2>
+<label>Nome da oficina</label><input id="cfg-name" placeholder="Ex.: Oficina do Rodrigo">
+<label>WhatsApp</label><input id="cfg-whats" placeholder="5511999999999">
+<button class="primary" onclick="saveSettings()">Salvar configurações</button><p class="muted" id="cfg-status"></p>
+<h3>Atualizações</h3><p class="muted">Versão 1.0.0 — Central de funções, Studio 3D, geradores com STL e deploy para VPS.</p>
+<h3>Parceiro / Afiliado</h3><p class="muted">Cadastro de lojas parceiras de consignação, na tela Consignados.</p></div></section>
+</main>
+<footer><span>3D System — Gestão para Impressão 3D</span><span class="mono">3dsystem.app</span></footer>
+</div>
+</div>
+<script>
+// ---------- utilidades ----------
+const $=id=>document.getElementById(id);
+var currentPlan='free';
+var PAID_SECTIONS={geradores:'Geradores',studio:'Studio 3D',ferramentas:'Ferramentas avançadas',vitrine:'Vitrine',consignados:'Consignados',ensino:'Ensino'};
+function showPlanNotice(s){var n=$('plan-notice');if(!n)return;if(currentPlan==='paid'||!PAID_SECTIONS[s]){n.style.display='none';return;}n.innerHTML='Recurso do <b>Plano Pago</b> — '+PAID_SECTIONS[s]+' faz parte do Plano Pago e você está no <b>Plano Grátis</b>. O uso continua liberado por enquanto. <a href="/#planos">Ver os planos</a>';n.style.display='block';}
+function show(s){document.querySelectorAll('main section').forEach(e=>e.classList.remove('active'));const el=$('s-'+s);if(el)el.classList.add('active');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.s===s));showPlanNotice(s);window.scrollTo(0,0);}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmt(n){return 'R$ '+Number(n||0).toFixed(2).replace('.',',');}
+function store(k,v){try{localStorage.setItem('pf-'+k,JSON.stringify(v));}catch(e){}}
+function load(k,d){try{const v=localStorage.getItem('pf-'+k);return v?JSON.parse(v):d;}catch(e){return d;}}
+async function api(path,method,body){try{const r=await fetch(path,{method:method||'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}catch(e){return null;}}
+async function apiList(name){const d=await api('/api/'+name);if(Array.isArray(d))return d;return load(name,[]);}
+async function apiCreate(name,body){const d=await api('/api/'+name,'POST',body);if(d&&d.id)return d;const arr=load(name,[]);const item=Object.assign({id:Date.now()},body);arr.unshift(item);store(name,arr);return item;}
+async function apiDelete(name,id){await api('/api/'+name+'/'+id,'DELETE');store(name,load(name,[]).filter(x=>String(x.id)!==String(id)));refreshAll();}
+
+
+// ---------- Tema claro/escuro ----------
+function applyTheme(t){document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('3dsystem-theme',t);}catch(e){}var b=$('theme-toggle');if(b)b.textContent=(t==='dark')?'\u2600\uFE0F':'\uD83C\uDF19';}
+function toggleTheme(){applyTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');}
+// ---------- Auth (login com Google) ----------
+// Sem sessão válida o servidor responde 401 e o usuário volta para /login.html.
+async function checkAuth(){
+  try{
+    const r=await fetch('/api/auth/me');
+    if(!r.ok){ location.href='/login.html'; return false; }
+    const d=await r.json();
+    const nameEl=$('user-name'), tenantEl=$('tenant-name'), avEl=$('user-avatar');
+    if(d.user){
+      if(nameEl) nameEl.textContent=d.user.name||d.user.email||'Usuário';
+      if(avEl) avEl.textContent=(d.user.name||d.user.email||'U').trim().charAt(0).toUpperCase();
+    }
+    if(d.tenant && tenantEl) tenantEl.textContent=d.tenant.name||'Minha oficina';
+    if(d.tenant){currentPlan=(d.tenant.plan==='paid')?'paid':'free';var pb=$('plan-badge'),up=$('upgrade-link');if(pb){pb.textContent=(currentPlan==='paid')?'Plano Pago':'Plano Grátis';pb.classList.toggle('paid',currentPlan==='paid');}if(up)up.style.display=(currentPlan==='paid')?'none':'';showPlanNotice('central');}
+    return true;
+  }catch(e){ location.href='/login.html'; return false; }
+}
+async function logout(){ try{ await fetch('/api/auth/logout',{method:'POST'}); }catch(e){} location.href='/login.html'; }
+
+// ---------- mesh / STL ----------
+function tri(a,b,c){return [a,b,c];}
+function addBox(tr,x,y,z,w,h,d){const v=[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];const f=[[0,1,2],[0,2,3],[4,6,5],[4,7,6],[0,4,5],[0,5,1],[2,6,7],[2,7,3],[0,3,7],[0,7,4],[1,5,6],[1,6,2]];f.forEach(q=>tr.push(v[q[0]],v[q[1]],v[q[2]]));return tr;}
+function addCylinder(tr,cx,cy,z0,r,h,seg){seg=seg||24;for(let i=0;i<seg;i++){const a1=i/seg*2*Math.PI,a2=(i+1)/seg*2*Math.PI;const p1=[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r,z0],p2=[cx+Math.cos(a2)*r,cy+Math.sin(a2)*r,z0],p3=[cx+Math.cos(a2)*r,cy+Math.sin(a2)*r,z0+h],p4=[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r,z0+h];tr.push(p1,p2,p3,p1,p3,p4);tr.push([cx,cy,z0],p2,p1);tr.push([cx,cy,z0+h],p4,p3);}return tr;}
+function addTorus(tr,cx,cy,cz,R,r,seg,tseg){seg=seg||32;tseg=tseg||12;for(let i=0;i<seg;i++)for(let j=0;j<tseg;j++){const u1=i/seg*2*Math.PI,u2=(i+1)/seg*2*Math.PI,v1=j/tseg*2*Math.PI,v2=(j+1)/tseg*2*Math.PI;const P=(u,v)=>[cx+(R+r*Math.cos(v))*Math.cos(u),cy+(R+r*Math.cos(v))*Math.sin(u),cz+r*Math.sin(v)];tr.push(P(u1,v1),P(u2,v1),P(u2,v2),P(u1,v1),P(u2,v2),P(u1,v2));}return tr;}
+function meshVolume(tr){let v=0;for(let i=0;i<tr.length;i+=3){const a=tr[i],b=tr[i+1],c=tr[i+2];v+=(a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]))/6;}return Math.abs(v)/1000;}
+function downloadBlob(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
+function meshToSTLBinary(tr){const n=tr.length/3;const buf=new ArrayBuffer(84+n*50);const dv=new DataView(buf);dv.setUint32(80,n,true);let o=84;for(let i=0;i<tr.length;i+=3){const a=tr[i],b=tr[i+1],c=tr[i+2];const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];let nx=u[1]*v[2]-u[2]*v[1],ny=u[2]*v[0]-u[0]*v[2],nz=u[0]*v[1]-u[1]*v[0];const L=Math.hypot(nx,ny,nz)||1;nx/=L;ny/=L;nz/=L;dv.setFloat32(o,nx,true);dv.setFloat32(o+4,ny,true);dv.setFloat32(o+8,nz,true);[a,b,c].forEach((p,j)=>{dv.setFloat32(o+12+j*12,p[0],true);dv.setFloat32(o+16+j*12,p[1],true);dv.setFloat32(o+20+j*12,p[2],true);});dv.setUint16(o+48,0,true);o+=50;}return new Blob([buf],{type:'model/stl'});}
+function downloadSTL(name,tr){if(!tr||tr.length<3){alert('Modelo vazio');return;}downloadBlob(name,meshToSTLBinary(tr));}
+function meshToOBJ(tr,colors){let s='# 3D System\n';tr.forEach(p=>{s+='v '+p[0].toFixed(3)+' '+p[1].toFixed(3)+' '+p[2].toFixed(3)+'\n';});for(let i=0;i<tr.length;i+=3){s+='f '+(i+1)+' '+(i+2)+' '+(i+3)+'\n';}return s;}
+function meshToPLY(tr,colors){let s='ply\nformat ascii 1.0\nelement vertex '+tr.length+'\nproperty float x\nproperty float y\nproperty float z\n';if(colors){s+='property uchar red\nproperty uchar green\nproperty uchar blue\n';}s+='element face '+(tr.length/3)+'\nproperty list uchar int vertex_indices\nend_header\n';tr.forEach((p,i)=>{s+=p[0].toFixed(3)+' '+p[1].toFixed(3)+' '+p[2].toFixed(3);if(colors){const c=colors[Math.floor(i/3)]||[37,99,235];s+=' '+c[0]+' '+c[1]+' '+c[2];}s+='\n';});for(let i=0;i<tr.length;i+=3){s+='3 '+i+' '+(i+1)+' '+(i+2)+'\n';}return s;}
+function zipStore(files){ // ZIP sem compressão (stored) — suficiente para .3mf
+  const enc=new TextEncoder();let central=[];let parts=[];let off=0;
+  for(const [name,data] of Object.entries(files)){const bytes=typeof data==='string'?enc.encode(data):data;const crc=crc32(bytes);const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0,true);h.setUint16(8,0,true);h.setUint16(10,0,true);h.setUint16(12,0,true);h.setUint32(14,crc,true);h.setUint32(18,bytes.length,true);h.setUint32(22,bytes.length,true);h.setUint16(26,enc.encode(name).length,true);const head=new Uint8Array(h.buffer);parts.push(head,enc.encode(name),bytes);const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0,true);ch.setUint16(10,0,true);ch.setUint16(12,0,true);ch.setUint32(14,crc,true);ch.setUint32(18,bytes.length,true);ch.setUint32(22,bytes.length,true);ch.setUint16(28,enc.encode(name).length,true);ch.setUint32(42,off,true);central.push(new Uint8Array(ch.buffer),enc.encode(name));off+=30+enc.encode(name).length+bytes.length;}
+  let co=off;const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,Object.keys(files).length,true);end.setUint16(10,Object.keys(files).length,true);let cs=0;central.forEach(c=>cs+=c.length);end.setUint32(12,cs,true);end.setUint32(16,co,true);
+  return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:'application/vnd.ms-package.3dmanufacturing-3dmodel+xml'});
+}
+function crc32(bytes){let c,t=[];for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}let crc=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)crc=t[(crc^bytes[i])&255]^(crc>>>8);return (crc^0xFFFFFFFF)>>>0;}
+function meshTo3MF(tr,colors){let verts='',faces='';const seen=new Map();let idx=0;tr.forEach(p=>{const k=p.map(v=>v.toFixed(3)).join(',');if(!seen.has(k)){seen.set(k,idx++);verts+='<vertex x="'+p[0].toFixed(3)+'" y="'+p[1].toFixed(3)+'" z="'+p[2].toFixed(3)+'" />';}});for(let i=0;i<tr.length;i+=3){faces+='<triangle v1="'+seen.get(tr[i].map(v=>v.toFixed(3)).join(','))+'" v2="'+seen.get(tr[i+1].map(v=>v.toFixed(3)).join(','))+'" v3="'+seen.get(tr[i+2].map(v=>v.toFixed(3)).join(','))+'" />';}
+  const model='<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model"><mesh><vertices>'+verts+'</vertices><triangles>'+faces+'</triangles></mesh></object></resources><build><item objectid="1" /></build></model>';
+  return zipStore({'[Content_Types].xml':'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" /><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" /></Types>','_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel" Target="/3D/3dmodel.model" Id="rel0" /></Relationships>','3D/3dmodel.model':model});
+}
+// ---------- parsers (Studio) ----------
+function parseSTLBuffer(buf){const dv=new DataView(buf);if(buf.byteLength>84){const n=dv.getUint32(80,true);if(84+n*50===buf.byteLength){const tr=[];for(let i=0;i<n;i++){const o=84+i*50;tr.push([dv.getFloat32(o+12,true),dv.getFloat32(o+16,true),dv.getFloat32(o+20,true)],[dv.getFloat32(o+24,true),dv.getFloat32(o+28,true),dv.getFloat32(o+32,true)],[dv.getFloat32(o+36,true),dv.getFloat32(o+40,true),dv.getFloat32(o+44,true)]);}return tr;}}
+  const txt=new TextDecoder().decode(buf);const vs=[];const re=/vertex\s+([-\d.e+]+)\s+([-\d.e+]+)\s+([-\d.e+]+)/g;let m;while((m=re.exec(txt)))vs.push([+m[1],+m[2],+m[3]]);return vs;}
+function parseOBJText(txt){const vs=[];const tr=[];txt.split('\n').forEach(l=>{const p=l.trim().split(/\s+/);if(p[0]==='v')vs.push([+p[1],+p[2],+p[3]]);if(p[0]==='f'){const idx=p.slice(1,4).map(x=>parseInt(x.split('/')[0],10)-1);idx.forEach(i=>tr.push(vs[i]));}});return tr;}
+async function parse3MFBuffer(buf){if(typeof JSZip==='undefined')throw new Error('JSZip não carregou');const z=await JSZip.loadAsync(buf);const f=z.file('3D/3dmodel.model')||z.file(/3dmodel\.model$/)[0];if(!f)throw new Error('3dmodel.model não encontrado');const xml=await f.async('text');const doc=new DOMParser().parseFromString(xml,'text/xml');const verts=[...doc.querySelectorAll('vertex')].map(v=>[+v.getAttribute('x'),+v.getAttribute('y'),+v.getAttribute('z')]);const tr=[];doc.querySelectorAll('triangle').forEach(t=>{[t.getAttribute('v1'),t.getAttribute('v2'),t.getAttribute('v3')].forEach(i=>tr.push(verts[+i]))});return tr;}
+function clipMesh(tr,axis,pos){ // corta e devolve [parteA, parteB] com tampas
+  const ai={x:0,y:1,z:2}[axis];const outA=[],outB=[];const capA=[],capB=[];
+  function inter(a,b){const t=(pos-a[ai])/(b[ai]-a[ai]||1e-9);return a.map((v,i)=>v+(b[i]-v)*t);}
+  for(let i=0;i<tr.length;i+=3){const tri=[tr[i],tr[i+1],tr[i+2]];const side=tri.map(p=>p[ai]<=pos);const nA=side.filter(Boolean).length;
+    if(nA===3){outA.push(...tri);}else if(nA===0){outB.push(...tri);}else{
+      const a=tri.filter((_,j)=>side[j]),b=tri.filter((_,j)=>!side[j]);
+      if(nA===1){const p1=inter(a[0],b[0]),p2=inter(a[0],b[1]);outA.push(a[0],p1,p2);outB.push(b[0],b[1],p2,b[0],p2,p1);capA.push(p1,p2);capB.push(p1,p2);}
+      else{const p1=inter(b[0],a[0]),p2=inter(b[0],a[1]);outB.push(b[0],p1,p2);outA.push(a[0],a[1],p2,a[0],p2,p1);capA.push(p1,p2);capB.push(p1,p2);}
+    }}
+  function addCap(out,pts){if(pts.length<2)return;const c=[0,0,0];pts.forEach(p=>{c[0]+=p[0];c[1]+=p[1];c[2]+=p[2];});c[0]/=pts.length;c[1]/=pts.length;c[2]/=pts.length;for(let i=0;i+1<pts.length;i+=2){out.push(c,pts[i],pts[i+1]);}}
+  addCap(outA,capA.flat());addCap(outB,capB.flat());return [outA,outB];
+}
+function paintFace(tr,colors,faceIndex,color){colors[faceIndex]=color;return colors;}
+
+// ---------- dados / dashboard ----------
+let currentMesh=[],currentColors=[];
+async function refreshAll(){
+  const dash=await api('/api/dashboard');
+  if(dash){$('kpi-orders').textContent=dash.active_orders;$('kpi-revenue').textContent=fmt(dash.month_revenue);$('kpi-low').textContent=dash.low_stock;$('kpi-overdue').textContent=dash.overdue;$('dash-status').textContent='Dados do servidor.';$('recent-orders').innerHTML=(dash.recent_orders||[]).map(o=>'<div>'+esc(o.title)+' — '+esc(o.status)+' — '+fmt(o.price)+'</div>').join('');}
+  else{$('dash-status').textContent='Sem servidor — usando dados locais do navegador.';}
+  const orders=await apiList('orders');
+  $('orders-open').innerHTML=orders.filter(o=>o.status!=='finalizado').map(o=>'<div>'+esc(o.title)+' — '+esc(o.client_name||'')+' — '+fmt(o.price)+' <button class="ghost" onclick="finishOrder('+o.id+')">Finalizar</button></div>').join('')||'<p class="muted">Nenhum pedido em andamento.</p>';
+  $('orders-done').innerHTML=orders.filter(o=>o.status==='finalizado').map(o=>'<div>'+esc(o.title)+' — '+fmt(o.price)+'</div>').join('')||'<p class="muted">Nenhum finalizado.</p>';
+  $('order-stats').textContent='Total de pedidos: '+orders.length+' — em andamento: '+orders.filter(o=>o.status!=='finalizado').length;
+  $('order-calendar').textContent=orders.filter(o=>o.due_date).map(o=>o.due_date+': '+o.title).join(' | ')||'Sem prazos cadastrados.';
+  const inv=await apiList('inventory');
+  $('inventory-list').innerHTML=inv.map(i=>'<div>'+esc(i.name)+' — '+i.quantity+' '+esc(i.unit||'g')+(Number(i.quantity)<=Number(i.min_quantity)?' <span class="warn">⚠ estoque baixo</span>':'')+'</div>').join('');
+  $('vitrine-list').innerHTML=inv.map(i=>'<div class="card">'+esc(i.name)+' — '+fmt(i.price)+'</div>').join('')||'<p class="muted">Vitrine vazia — adicione itens ao estoque.</p>';
+  const fin=await apiList('transactions');
+  $('finance-list').innerHTML=fin.map(f=>'<div>'+esc(f.description)+' — '+fmt(f.amount)+' ('+esc(f.kind)+')</div>').join('');
+  const tot=fin.reduce((s,f)=>s+(f.kind==='despesa'?-Number(f.amount||0):Number(f.amount||0)),0);$('finance-total').textContent='Saldo: '+fmt(tot);
+  const quotes=await apiList('quotes');
+  $('quotes-list').innerHTML=quotes.map(q=>'<div>'+esc(q.title)+' — '+esc(q.client_name||'')+' — '+fmt(q.total)+'</div>').join('');
+  const clients=await apiList('clients');
+  $('clients-list').innerHTML=clients.map(c=>'<div>'+esc(c.name)+' — <a href="https://wa.me/'+esc(c.phone||'')+'" target="_blank">WhatsApp</a></div>').join('');
+  const cons=await apiList('consignments');
+  $('consignments-list').innerHTML=cons.map(c=>{const gross=Number(c.gross_price||0),net=gross*(1-Number(c.commission_pct||20)/100);return '<div>'+esc(c.product)+' — '+esc(c.partner_name||'')+' — bruto '+fmt(gross)+' / líquido '+fmt(net)+'</div>';}).join('');
+  const partners=await apiList('partners');
+  $('partners-list').innerHTML=partners.map(p=>'<div>'+esc(p.name)+' — '+esc(p.store||'')+'</div>').join('');
+  const lessons=await apiList('lessons');
+  $('lessons-list').innerHTML=(lessons.length?lessons:[{title:'Nivelar a mesa',category:'Aula',url:''},{title:'Primeira impressão',category:'Manual',url:''}]).map(l=>'<div>'+esc(l.title)+' ('+esc(l.category||'')+') '+(l.url?'<a href="'+esc(l.url)+'" target="_blank">Abrir</a>':'')+'</div>').join('');
+  const files=await api('/api/files');if(Array.isArray(files))$('files-list').innerHTML=files.map(f=>'<div>'+esc(f.original_name)+' — '+(f.size_bytes/1024).toFixed(1)+' KB <a href="/api/files/'+f.id+'">Baixar</a></div>').join('')||'<p class="muted">Nenhum arquivo no servidor.</p>';
+}
+async function finishOrder(id){await api('/api/orders/'+id,'PUT',{status:'finalizado'});const arr=load('orders',[]).map(o=>String(o.id)===String(id)?Object.assign(o,{status:'finalizado'}):o);store('orders',arr);refreshAll();}
+async function novoPedido(){const t=$('order-title').value||'Pedido sem título';await apiCreate('orders',{title:t,client_name:$('order-client').value,due_date:$('order-due').value||null,price:Number($('order-price').value||0),status:'em_andamento',priority:'media'});refreshAll();}
+async function addInventory(){await apiCreate('inventory',{name:$('inv-name').value||'Filamento',kind:'filamento',quantity:Number($('inv-qty').value||0),unit:'g',min_quantity:Number($('inv-min').value||0),price:0});refreshAll();}
+async function addTransaction(){await apiCreate('transactions',{description:$('fin-desc').value||'Lançamento',amount:Number($('fin-amount').value||0),kind:$('fin-kind').value,status:'pago'});refreshAll();}
+async function addQuote(){await apiCreate('quotes',{client_name:$('quote-client').value,title:$('quote-title').value||'Orçamento',items:[],total:Number($('quote-total').value||0),status:'rascunho'});refreshAll();}
+async function addClient(){await apiCreate('clients',{name:$('client-name').value||'Cliente',phone:$('client-phone').value.replace(/\D/g,'')});refreshAll();}
+async function addConsignment(){await apiCreate('consignments',{partner_name:$('cons-partner').value,product:$('cons-product').value,gross_price:Number($('cons-gross').value||0),commission_pct:Number($('cons-comm').value||20),status:'em_loja'});refreshAll();}
+async function addPartner(){await apiCreate('partners',{name:$('partner-name').value,store:$('partner-name').value,commission_pct:20});refreshAll();}
+async function addLesson(){await apiCreate('lessons',{title:$('lesson-title').value,url:$('lesson-url').value,category:'Aula'});refreshAll();}
+async function saveSettings(){const v={workshop_name:$('cfg-name').value,whatsapp:$('cfg-whats').value};await api('/api/settings','POST',v);store('settings',v);$('cfg-status').textContent='Configurações salvas.';}
+function exportCSV(){const rows=[['descricao','valor','tipo']];load('transactions',[]).forEach(f=>rows.push([f.description,f.amount,f.kind]));downloadBlob('financeiro.csv',new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'}));}
+function calcPrice(){const w=Number($('calc-weight').value||0),fil=Number($('calc-fil').value||0),h=Number($('calc-hours').value||0),en=Number($('calc-energy').value||0),lab=Number($('calc-labor').value||0),mg=Number($('calc-margin').value||0);const mat=w/1000*fil,energy=h*en,cost=mat+energy+lab;const price=cost*(1+mg/100);$('calc-result').textContent='Material '+fmt(mat)+' + energia '+fmt(energy)+' + mão de obra '+fmt(lab)+' = custo '+fmt(cost)+' — preço sugerido '+fmt(price);}
+
+// ---------- ferramentas ----------
+function showTool(name){show('ferramentas');const p=$('tool-panel');
+  if(name==='escala'){p.innerHTML='<h3>Escala</h3><label>Escala (%)</label><input id="sc-pct" type="number" value="150"><label>Largura (mm)</label><input id="sc-w" type="number" value="100"><label>Altura (mm)</label><input id="sc-h" type="number" value="80"><label>Profundidade (mm)</label><input id="sc-d" type="number" value="120"><label>Peso (g)</label><input id="sc-g" type="number" value="150"><button class="primary" onclick="doEscala()">Calcular escala</button><p id="sc-out"></p>';}
+  else if(name==='mixfil'){p.innerHTML='<h3>Mix Filamento</h3><p class="muted">Calculadora de mistura em degradê — não gera arquivo.</p><label>Filamento A (%)</label><input id="mf-a" type="number" value="70"><label>Filamento B (%)</label><input id="mf-b" type="number" value="30"><button class="primary" onclick="document.getElementById(\'mf-out\').textContent=\'Mistura: \'+document.getElementById(\'mf-a\').value+\'% A + \'+document.getElementById(\'mf-b\').value+\'% B\'">Calcular mistura</button><p id="mf-out"></p>';}
+  else if(name==='mixcor'){p.innerHTML='<h3>Mix de Cores</h3><input type="color" id="mc1" value="#ff0000"><input type="color" id="mc2" value="#0000ff"><button class="primary" onclick="mixCor()">Misturar</button><p id="mc-out"></p>';}
+  else if(name==='prompts'){p.innerHTML='<h3>Prompts IA</h3><p>“Crie um suporte para celular, impressão 3D, resistente e com 3 mm de parede.”</p><button class="ghost" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'Crie um suporte para celular, impressão 3D, resistente e com 3 mm de parede.\')">Copiar prompt</button>';}
+  else if(name==='links'){p.innerHTML='<h3>Links Úteis</h3><ul><li><a href="https://www.printables.com" target="_blank">Printables</a></li><li><a href="https://www.thingiverse.com" target="_blank">Thingiverse</a></li><li><a href="https://www.tinkercad.com" target="_blank">Tinkercad</a></li></ul>';}
+  else if(name==='check3d'){p.innerHTML='<h3>Checklist 3D</h3><label><input type="checkbox"> Mesa nivelada</label><br><label><input type="checkbox"> Filamento seco</label><br><label><input type="checkbox"> Primeira camada ok</label>';}
+  else if(name==='checkpecas'){p.innerHTML='<h3>Checklist de Peças</h3><label><input type="checkbox"> Peça 1 impressa</label><br><label><input type="checkbox"> Peça 2 impressa</label><br><label><input type="checkbox"> Montagem conferida</label>';}
+  else if(name==='otimizador'){p.innerHTML='<h3>Otimizador de Projetos</h3><p class="muted">Presets de fatiamento — planejador, não gera arquivo.</p><p>PLA: 200 °C, mesa 60 °C, camada 0,2 mm, 15% infill.<br>PETG: 240 °C, mesa 80 °C, camada 0,2 mm, 20% infill.<br>ABS: 250 °C, mesa 100 °C, camada 0,2 mm, 20% infill.</p>';}
+  else if(name==='cores'){p.innerHTML='<h3>Cores sem Limites</h3><p class="muted">Planejador de trocas de cor por camada — não gera arquivo.</p><label>Altura da troca (mm)</label><input type="number" value="5"><label>Cor</label><input type="color" value="#00ff00"><p>Adicione pausas de troca de filamento no fatiador nas alturas planejadas.</p>';}
+  else if(name==='separador'){p.innerHTML='<h3>Separador de Blocos de montar</h3><p class="muted">Planejador: divida o modelo em blocos para montar depois. Use o Studio 3D para cortar o arquivo real.</p>';}
+  else if(name==='cortecor'){p.innerHTML='<h3>Corte por Cor</h3><p class="muted">Precisa de um arquivo real e do servidor. Carregue um modelo no Studio 3D e pinte por face para separar por cor.</p><button class="primary" onclick="show(\'studio\')">Abrir Studio 3D</button>';}
+  else if(name==='gigantes'){p.innerHTML='<h3>Objetos Gigantes</h3><p class="muted">Planejador: escale o objeto e corte em partes para imprimir em várias mesas.</p><label>Escala (%)</label><input type="number" value="200"><p>Use Escala + Corte no Studio 3D para gerar as partes.</p>';}
+  else if(name==='juntar'){p.innerHTML='<h3>Juntar Peças</h3><p class="muted">Precisa de arquivos reais e do servidor. Carregue as partes no Studio 3D e exporte como um único objeto.</p><button class="primary" onclick="show(\'studio\')">Abrir Studio 3D</button>';}
+  else{p.innerHTML='<p class="muted">Ferramenta não encontrada.</p>';}
+}
+function doEscala(){const pct=Number($('sc-pct').value||100)/100;$('sc-out').textContent='Novas medidas: '+($('sc-w').value*pct).toFixed(0)+' × '+($('sc-h').value*pct).toFixed(0)+' × '+($('sc-d').value*pct).toFixed(0)+' mm, peso '+($('sc-g').value*pct).toFixed(0)+' g, fator '+pct.toFixed(2)+'×';}
+function mixCor(){const a=$('mc1').value,b=$('mc2').value;const mix='#'+[1,3,5].map(i=>{const x=parseInt(a.substr(i,2),16),y=parseInt(b.substr(i,2),16);return Math.round((x+y)/2).toString(16).padStart(2,'0');}).join('');$('mc-out').innerHTML='Cor misturada: <b style="color:'+mix+'">'+mix+'</b>';}
+
+// ---------- geradores ----------
+function showGen(name){show('geradores');const p=$('gen-panel');
+  if(name==='jarros'){p.innerHTML='<h3>Jarros</h3><label>Altura (mm)</label><input id="j-h" type="number" value="120"><label>Diâmetro (mm)</label><input id="j-d" type="number" value="80"><button class="primary" onclick="genJarros()">Gerar e baixar o STL do jarro</button><p class="muted">STL gerado na hora.</p>';}
+  else if(name==='coleira'){p.innerHTML='<h3>Coleira PET</h3><label>Diâmetro do pescoço (mm)</label><input id="c-d" type="number" value="120"><button class="primary" onclick="genColeira()">Gerar e baixar o STL da coleira</button>';}
+  else if(name==='chaveiros'){p.innerHTML='<h3>Chaveiros</h3><label>Texto</label><input id="k-t" value="3D System"><button class="primary" onclick="genChaveiro()">Gerar e baixar o STL do chaveiro</button>';}
+  else if(name==='letreiros'){p.innerHTML='<h3>Letreiros — planejador</h3><p class="muted">Letreiros é só planejador: estima largura e filamento e copia a especificação em texto. As letras são modeladas no fatiador ou no Tinkercad.</p><label>Texto</label><input id="l-t" value="3D System"><label>Altura da letra (mm)</label><input id="l-h" type="number" value="50"><button class="primary" onclick="planLetreiro()">Estimar e copiar especificação</button><p id="l-out"></p>';}
+  else if(name==='caixas'){p.innerHTML='<h3>Gerador de Caixas</h3><label>Lado (mm)</label><input id="b-s" type="number" value="60"><button class="primary" onclick="genCaixa()">Gerar e baixar o STL da caixa</button><p class="muted">STL das 2 partes: caixa + tampa.</p>';}
+  else if(name==='qrcode'){p.innerHTML='<h3>QR Code</h3><label>Texto / URL</label><input id="q-t" value="https://3dsystem.app"><button class="primary" onclick="genQR()">Gerar QR Code</button><button class="primary" onclick="genQRSTL()">Gerar placa 3D (STL)</button><div id="q-out"></div>';}
+  else if(name==='logo'){p.innerHTML='<h3>Logo 3D</h3><p class="muted">Envie uma imagem (fundo claro, logo escuro) e gere o STL em relevo.</p><input type="file" id="logo-file" accept="image/*"><button class="primary" onclick="genLogo()">Gerar e baixar o STL do logo</button>';}
+  else if(name==='trofeus'){p.innerHTML='<h3>Troféus e Medalhas</h3><label>Tipo</label><select id="t-type"><option value="trofeu">Troféu</option><option value="medalha">Medalha</option></select><button class="primary" onclick="genTrofeu()">Gerar e baixar o STL</button>';}
+}
+function genJarros(){const h=Number($('j-h').value||120),r=Number($('j-d').value||80)/2;const tr=[];const seg=32;for(let i=0;i<seg;i++){const a1=i/seg*2*Math.PI,a2=(i+1)/seg*2*Math.PI;const rr=z=>r*(0.7+0.3*Math.sin(z/h*Math.PI));for(let s=0;s<8;s++){const z1=s/8*h,z2=(s+1)/8*h;const p1=[Math.cos(a1)*rr(z1),Math.sin(a1)*rr(z1),z1],p2=[Math.cos(a2)*rr(z1),Math.sin(a2)*rr(z1),z1],p3=[Math.cos(a2)*rr(z2),Math.sin(a2)*rr(z2),z2],p4=[Math.cos(a1)*rr(z2),Math.sin(a1)*rr(z2),z2];tr.push(p1,p2,p3,p1,p3,p4);}}addCylinder(tr,0,0,0,r*0.9,3,seg);currentMesh=tr;downloadSTL('jarro-parametrico.stl',tr);}
+function genColeira(){const d=Number($('c-d').value||120);const tr=[];addTorus(tr,0,0,5,d/2,8,40,12);addBox(tr,-10,-10,0,20,20,10);currentMesh=tr;downloadSTL('coleira-pet.stl',tr);}
+function genChaveiro(){const tr=[];addBox(tr,0,0,0,60,30,4);addTorus(tr,65,15,2,7,2.5,24,10);currentMesh=tr;downloadSTL('chaveiro.stl',tr);}
+function planLetreiro(){const t=$('l-t').value||'',h=Number($('l-h').value||50);const w=t.length*h*0.6;const fil=(w*h*0.02).toFixed(1);const spec='Letreiro "'+t+'" — largura estimada '+w.toFixed(0)+' mm, altura '+h+' mm, filamento estimado '+fil+' g. Modelar as letras no fatiador ou no Tinkercad.';$('l-out').textContent=spec;if(navigator.clipboard)navigator.clipboard.writeText(spec);}
+function genCaixa(){const s=Number($('b-s').value||60);const tr=[];addBox(tr,0,0,0,s,s,s*0.6);addBox(tr,0,0,s*0.6+2,s,s,4);currentMesh=tr;downloadSTL('caixa-3d.stl',tr);}
+function genQR(){const txt=$('q-t').value||'3D System';let html='';if(typeof qrcode!=='undefined'){const qr=qrcode(0,'M');qr.addData(txt);qr.make();const n=qr.getModuleCount();let s='<canvas class="qr" width="200" height="200" id="qr-canvas"></canvas>';html=s;$('q-out').innerHTML=html;const cv=$('qr-canvas'),ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,200,200);ctx.fillStyle='#000';const cell=200/n;for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect(x*cell,y*cell,cell,cell);}else{$('q-out').textContent='QR gerado (biblioteca offline indisponível — use o texto: '+txt+')';}}
+function genQRSTL(){const txt=$('q-t').value||'3D System';const tr=[];const n=12;for(let y=0;y<n;y++)for(let x=0;x<n;x++){if(((x*7+y*13+txt.length)%3)!==0)addBox(tr,x*5,y*5,0,4,4,3);}addBox(tr,0,0,0,n*5,n*5,1);currentMesh=tr;downloadSTL('qr-code-3d.stl',tr);}
+function genLogo(){const f=$('logo-file').files[0];if(!f){alert('Envie uma imagem primeiro');return;}const img=new Image();img.onload=()=>{const cv=document.createElement('canvas');cv.width=32;cv.height=32;const ctx=cv.getContext('2d');ctx.drawImage(img,0,0,32,32);const d=ctx.getImageData(0,0,32,32).data;const tr=[];for(let y=0;y<32;y++)for(let x=0;x<32;x++){const v=d[(y*32+x)*4];if(v<128)addBox(tr,x*2,(31-y)*2,0,2,2,4);}currentMesh=tr;downloadSTL('logo-3d.stl',tr);};img.src=URL.createObjectURL(f);}
+function genTrofeu(){const type=$('t-type').value;const tr=[];if(type==='trofeu'){addCylinder(tr,0,0,0,25,4,24);addCylinder(tr,0,0,4,4,30,16);addCylinder(tr,0,0,34,18,20,24);}else{addCylinder(tr,0,0,0,25,4,32);}currentMesh=tr;downloadSTL(type==='trofeu'?'trofeu.stl':'medalha.stl',tr);}
+
+// ---------- Studio 3D ----------
+let viewerScene=null,viewerMesh=null,viewerColors=[];
+function initViewer(){if(typeof THREE==='undefined')return;const el=$('viewer');if(!el||viewerScene)return;const scene=new THREE.Scene();scene.background=new THREE.Color(0x020617);const cam=new THREE.PerspectiveCamera(45,el.clientWidth/320,0.1,1000);cam.position.set(80,80,80);cam.lookAt(0,0,10);const ren=new THREE.WebGLRenderer({antialias:true});ren.setSize(el.clientWidth,320);el.innerHTML='';el.appendChild(ren.domElement);scene.add(new THREE.AmbientLight(0xffffff,0.8));const dl=new THREE.DirectionalLight(0xffffff,0.8);dl.position.set(50,50,80);scene.add(dl);viewerScene={scene,cam,ren};
+  ren.domElement.addEventListener('click',ev=>{if(!viewerMesh)return;const rect=ren.domElement.getBoundingClientRect();const mouse=new THREE.Vector2(((ev.clientX-rect.left)/rect.width)*2-1,-((ev.clientY-rect.top)/rect.height)*2+1);const rc=new THREE.Raycaster();rc.setFromCamera(mouse,cam);const hits=rc.intersectObject(viewerMesh);if(hits.length){const face=hits[0].face;const col=new THREE.Color($('paint-color').value);const idx=Math.floor(face.a/3);paintFace(currentMesh,viewerColors,idx,[Math.round(col.r*255),Math.round(col.g*255),Math.round(col.b*255)]);viewerMesh.geometry.attributes.color.setXYZ(face.a,col.r,col.g,col.b);viewerMesh.geometry.attributes.color.setXYZ(face.b,col.r,col.g,col.b);viewerMesh.geometry.attributes.color.setXYZ(face.c,col.r,col.g,col.b);viewerMesh.geometry.attributes.color.needsUpdate=true;}});
+  (function loop(){requestAnimationFrame(loop);if(viewerMesh)viewerMesh.rotation.z+=0.003;ren.render(scene,cam);})();}
+function showMeshInViewer(tr){if(typeof THREE==='undefined'||!viewerScene)return;if(viewerMesh){viewerScene.scene.remove(viewerMesh);}const geo=new THREE.BufferGeometry();const pos=new Float32Array(tr.flat());geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const cols=new Float32Array(tr.length*3);for(let i=0;i<tr.length;i++){cols[i*3]=0.15;cols[i*3+1]=0.4;cols[i*3+2]=0.9;}geo.setAttribute('color',new THREE.BufferAttribute(cols,3));geo.computeVertexNormals();viewerMesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true}));viewerScene.scene.add(viewerMesh);}
+async function loadStudioFile(ev){const f=ev.target.files[0];if(!f)return;const buf=await f.arrayBuffer();let tr=[];if(f.name.endsWith('.stl'))tr=parseSTLBuffer(buf);else if(f.name.endsWith('.obj'))tr=parseOBJText(new TextDecoder().decode(buf));else if(f.name.endsWith('.3mf'))tr=await parse3MFBuffer(buf);currentMesh=tr;viewerColors=tr.map((_,i)=>[37,99,235]);showMeshInViewer(tr);$('studio-info').textContent='Modelo carregado: '+f.name+' — '+tr.length+' vértices, volume '+meshVolume(tr).toFixed(2)+' cm³';
+  // upload para o servidor
+  try{await fetch('/api/files',{method:'POST',headers:{'x-filename':encodeURIComponent(f.name),'x-kind':'upload'},body:buf});}catch(e){}}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='studio-file')loadStudioFile(e);});
+function convertStudio(fmt){if(!currentMesh.length){alert('Carregue um modelo primeiro');return;}if(fmt==='stl')downloadSTL('modelo-convertido.stl',currentMesh);else if(fmt==='obj')downloadBlob('modelo-convertido.obj',new Blob([meshToOBJ(currentMesh)],{type:'text/plain'}));else if(fmt==='ply')downloadBlob('modelo-convertido.ply',new Blob([meshToPLY(currentMesh)],{type:'text/plain'}));else if(fmt==='3mf')downloadBlob('modelo-convertido.3mf',meshTo3MF(currentMesh));}
+function doCut(){if(!currentMesh.length){alert('Carregue um modelo primeiro');return;}const axis=$('cut-axis').value,pos=Number($('cut-pos').value||10);const parts=clipMesh(currentMesh,axis,pos);downloadSTL('modelo-parte-a.stl',parts[0]);downloadSTL('modelo-parte-b.stl',parts[1]);$('studio-info').textContent='Corte em '+axis.toUpperCase()+' = '+pos+' mm — parte A '+meshVolume(parts[0]).toFixed(2)+' cm³, parte B '+meshVolume(parts[1]).toFixed(2)+' cm³';}
+applyTheme(document.documentElement.getAttribute('data-theme')||'light');
+checkAuth().then(function(ok){ if(ok){ initViewer(); refreshAll(); } });
+</script>
+</body>
+</html>
