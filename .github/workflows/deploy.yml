@@ -1,4 +1,4 @@
-name: Deploy PrintFlow para VPS
+name: Deploy 3D System para VPS
 on:
   push:
     branches: [main]
@@ -9,15 +9,15 @@ jobs:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT }}
+          host: 143.95.169.198
+          username: root
+          key: b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZWQyNTUxOQAAACAVKhvdKbJ/oIw0aUJznixuej6+qUo/abVLeoshL4kVgQAAAJhlnJcDZZyXAwAAAAtzc2gtZWQyNTUxOQAAACAVKhvdKbJ/oIw0aUJznixuej6+qUo/abVLeoshL4kVgQAAAEBKHHLCMglTn0//BLuwtcsPV6W/ObU5UsftUonuKl/8vBUqG90psn+gjDRpQnOeLG56Pr6pSj9ptUt6iyEviRWBAAAAFGhvbWVAREVTS1RPUC1LTkFPSUQ5AQ==
+          port: 22022
           envs:
-            DOMAIN: ${{ secrets.DOMAIN }}
+            DOMAIN: 3dsystem.app 
           script: |
             set -e
-            echo "Deploy PrintFlow para $DOMAIN"
-            cd /opt/printflow || cd ~/printflow
+            echo "Deploy 3D System para $DOMAIN"
+            cd /opt/3dsystem || cd ~/3dsystem
             git pull origin main
             ./deploy.sh
