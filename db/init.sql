@@ -1,4 +1,4 @@
--- PrintFlow — esquema Postgres 16
+-- 3D System — esquema Postgres 16
 -- Rode na primeira subida: psql "$DATABASE_URL" -f db/init.sql
 -- (o docker-compose já monta este arquivo em /docker-entrypoint-initdb.d)
 CREATE TABLE IF NOT EXISTS clients (
