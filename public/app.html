@@ -521,9 +521,10 @@ async function checkAuth(){
       if(avEl) avEl.textContent=(d.user.name||d.user.email||'U').trim().charAt(0).toUpperCase();
     }
     if(d.tenant && tenantEl) tenantEl.textContent=d.tenant.name||'Minha oficina';
-    if(d.tenant){currentPlan=(d.tenant.plan==='paid')?'paid':'free';var pb=$('plan-badge'),up=$('upgrade-link');if(pb){pb.textContent=(currentPlan==='paid')?'Plano Pago':'Plano Grátis';pb.classList.toggle('paid',currentPlan==='paid');}if(up)up.style.display=(currentPlan==='paid')?'none':'';applyPlanLocks();showPlanNotice('central');}
     // Administração: o item de menu só aparece para o e-mail do dono.
     isAdmin=d.is_admin===true;
+    // O dono (admin) sempre tem acesso completo, como Plano Pago, sem cadeados.
+    if(d.tenant){currentPlan=(isAdmin||d.tenant.plan==='paid')?'paid':'free';var pb=$('plan-badge'),up=$('upgrade-link');if(pb){pb.textContent=(currentPlan==='paid')?'Plano Pago':'Plano Grátis';pb.classList.toggle('paid',currentPlan==='paid');}if(up)up.style.display=(currentPlan==='paid')?'none':'';applyPlanLocks();showPlanNotice('central');}
     var navAdmin=$('nav-admin');if(navAdmin)navAdmin.style.display=isAdmin?'':'none';
     return true;
   }catch(e){ location.href='/login.html'; return false; }
