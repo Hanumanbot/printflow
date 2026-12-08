@@ -1,12 +1,42 @@
 -- 3D System — esquema Postgres 16
 -- Rode na primeira subida: psql "$DATABASE_URL" -f db/init.sql
 -- (o docker-compose já monta este arquivo em /docker-entrypoint-initdb.d)
+-- Login com Google + multi-tenant: 1 conta Google = 1 tenant (oficina).
+-- Bancos já existentes: rode db/migrate-auth.sql em vez de recriar tudo.
+CREATE TABLE IF NOT EXISTS tenants (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT UNIQUE,
+  owner_user_id INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
+  google_sub TEXT UNIQUE,
+  email TEXT UNIQUE,
+  name TEXT,
+  picture TEXT,
+  role TEXT NOT NULL DEFAULT 'owner',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id SERIAL PRIMARY KEY,
+  token_hash TEXT UNIQUE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash);
+CREATE INDEX IF NOT EXISTS idx_users_tenant ON users(tenant_id);
 CREATE TABLE IF NOT EXISTS clients (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   phone TEXT,
   email TEXT,
   notes TEXT,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS orders (
@@ -19,6 +49,7 @@ CREATE TABLE IF NOT EXISTS orders (
   due_date DATE,
   price NUMERIC(12,2) NOT NULL DEFAULT 0,
   notes TEXT,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS quotes (
@@ -30,6 +61,7 @@ CREATE TABLE IF NOT EXISTS quotes (
   total NUMERIC(12,2) NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'rascunho',
   valid_until DATE,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS inventory (
@@ -42,6 +74,7 @@ CREATE TABLE IF NOT EXISTS inventory (
   unit TEXT NOT NULL DEFAULT 'g',
   min_quantity NUMERIC(12,3) NOT NULL DEFAULT 0,
   price NUMERIC(12,2) NOT NULL DEFAULT 0,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS transactions (
@@ -52,6 +85,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   amount NUMERIC(12,2) NOT NULL DEFAULT 0,
   due_date DATE,
   status TEXT NOT NULL DEFAULT 'pago',
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- Apelido usado no front: /api/finance lê a mesma tabela transactions.
@@ -62,6 +96,7 @@ CREATE TABLE IF NOT EXISTS partners (
   phone TEXT,
   commission_pct NUMERIC(5,2) NOT NULL DEFAULT 20,
   notes TEXT,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS consignments (
@@ -73,6 +108,7 @@ CREATE TABLE IF NOT EXISTS consignments (
   gross_price NUMERIC(12,2) NOT NULL DEFAULT 0,
   commission_pct NUMERIC(5,2) NOT NULL DEFAULT 20,
   status TEXT NOT NULL DEFAULT 'em_loja',
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS lessons (
@@ -82,6 +118,7 @@ CREATE TABLE IF NOT EXISTS lessons (
   url TEXT,
   duration_min INTEGER,
   notes TEXT,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS links (
@@ -89,6 +126,7 @@ CREATE TABLE IF NOT EXISTS links (
   title TEXT NOT NULL,
   url TEXT NOT NULL,
   category TEXT,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS prompts (
@@ -96,6 +134,7 @@ CREATE TABLE IF NOT EXISTS prompts (
   title TEXT NOT NULL,
   category TEXT,
   prompt TEXT NOT NULL,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS projects (
@@ -104,6 +143,7 @@ CREATE TABLE IF NOT EXISTS projects (
   status TEXT NOT NULL DEFAULT 'ativo',
   printer TEXT,
   notes TEXT,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS model_files (
@@ -113,15 +153,41 @@ CREATE TABLE IF NOT EXISTS model_files (
   mime TEXT,
   size_bytes BIGINT NOT NULL DEFAULT 0,
   kind TEXT,
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS app_settings (
   id SERIAL PRIMARY KEY,
-  key TEXT NOT NULL UNIQUE,
+  key TEXT NOT NULL,
   value TEXT NOT NULL DEFAULT '',
+  tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_due ON orders(due_date);
 CREATE INDEX IF NOT EXISTS idx_transactions_kind ON transactions(kind);
 CREATE INDEX IF NOT EXISTS idx_inventory_low ON inventory(quantity, min_quantity);
+
+-- owner_user_id aponta para users(id) (criada depois de tenants no arquivo)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_tenants_owner_user') THEN
+    ALTER TABLE tenants ADD CONSTRAINT fk_tenants_owner_user
+      FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_clients_tenant ON clients(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_orders_tenant ON orders(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_quotes_tenant ON quotes(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_tenant ON inventory(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_transactions_tenant ON transactions(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_consignments_tenant ON consignments(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_partners_tenant ON partners(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_lessons_tenant ON lessons(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_links_tenant ON links(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_prompts_tenant ON prompts(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_projects_tenant ON projects(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_model_files_tenant ON model_files(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_app_settings_tenant ON app_settings(tenant_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_app_settings_tenant_key ON app_settings(tenant_id, key);
