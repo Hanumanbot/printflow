@@ -219,6 +219,37 @@ async function findOrCreateGoogleUser(client, profile) {
   return { userId: u.rows[0].id, tenantId, tenantName: name };
 }
 
+// ---------- Perfil do usuário (foto + telefone) ----------
+// O Google devolve nome, e-mail e foto no login, mas NÃO devolve telefone:
+// o telefone é cadastrado no próprio sistema (tela "Meu perfil").
+// A foto cadastrada (photo_path) tem prioridade sobre a foto do Google.
+const PROFILE_PHOTO_MAX_BYTES = 2 * 1024 * 1024; // 2 MB
+const PROFILE_PHOTO_MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const PROFILE_PHOTO_RE = /^profile-\d+-\d+\.(png|jpg|webp)$/;
+function profilePhotoUrl(name) { return name ? '/uploads/' + name : null; }
+function deleteProfilePhotoFile(name) {
+  if (!name || !PROFILE_PHOTO_RE.test(name)) return;
+  const fp = path.join(UPLOAD_DIR, name);
+  if (fp.startsWith(UPLOAD_DIR) && fs.existsSync(fp)) { try { fs.unlinkSync(fp); } catch (e) {} }
+}
+// Valida o data URL da foto: tipo permitido, base64 válido, até 2 MB e
+// assinatura do arquivo conferida (não confia só no MIME declarado).
+function parseProfilePhoto(dataUrl) {
+  if (typeof dataUrl !== 'string') throw new Error('Foto inválida');
+  const m = dataUrl.match(/^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) throw new Error('Envie a foto como PNG, JPEG ou WebP');
+  const mime = m[1];
+  const buf = Buffer.from(m[3], 'base64');
+  if (!buf.length) throw new Error('Foto vazia');
+  if (buf.length > PROFILE_PHOTO_MAX_BYTES) throw new Error('A foto deve ter no máximo 2 MB');
+  const isPng = buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  const isJpg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const isWebp = buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP';
+  const ok = (mime === 'image/png' && isPng) || (mime === 'image/jpeg' && isJpg) || (mime === 'image/webp' && isWebp);
+  if (!ok) throw new Error('O arquivo não é uma imagem PNG, JPEG ou WebP válida');
+  return { buf, ext: PROFILE_PHOTO_MIME[mime], mime };
+}
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.stl': 'model/stl', '.obj': 'text/plain; charset=utf-8', '.3mf': 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml' };
 const ALLOWED_EXT = ['.stl', '.obj', '.3mf'];
 
@@ -305,6 +336,55 @@ async function handle(req, res) {
     const s = await requireAuth(req, res);
     if (!s) return;
     req.session = s;
+  }
+
+  // --- Perfil do usuário (Meu perfil) — exige sessão (req.session já vem do guarda acima) ---
+  if (p === '/api/profile' && method === 'GET') {
+    if (!requireDb(res)) return;
+    try {
+      const r = await query('SELECT u.id, u.name, u.email, u.picture, u.phone, u.photo_path, t.id AS tenant_id, t.name AS tenant_name, t.plan AS tenant_plan FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=$1', [req.session.userId]);
+      if (!r.rows.length) return send(res, 404, { error: 'Usuário não encontrado' });
+      const row = r.rows[0];
+      return send(res, 200, { id: row.id, name: row.name, email: row.email, picture: row.picture, phone: row.phone || '', photo_path: row.photo_path || null, photo_url: profilePhotoUrl(row.photo_path), tenant: { id: row.tenant_id, name: row.tenant_name, plan: row.tenant_plan || 'free' } });
+    } catch (e) { return send(res, 500, { error: e.message }); }
+  }
+  if (p === '/api/profile' && (method === 'PUT' || method === 'PATCH')) {
+    if (!requireDb(res)) return;
+    try {
+      const body = JSON.parse((await readBody(req, 256 * 1024)).toString('utf8') || '{}');
+      const name = typeof body.name === 'string' ? body.name.trim() : null;
+      const phone = typeof body.phone === 'string' ? body.phone.replace(/\D/g, '') : null;
+      const tenantName = typeof body.tenant_name === 'string' ? body.tenant_name.trim() : (typeof body.workshop_name === 'string' ? body.workshop_name.trim() : null);
+      if (name !== null && (name.length < 1 || name.length > 120)) return send(res, 400, { error: 'Nome inválido (1 a 120 caracteres)' });
+      if (phone !== null && phone.length > 15) return send(res, 400, { error: 'Telefone inválido (no máximo 15 dígitos)' });
+      if (tenantName !== null && (tenantName.length < 1 || tenantName.length > 120)) return send(res, 400, { error: 'Nome da oficina inválido (1 a 120 caracteres)' });
+      if (name !== null) await query('UPDATE users SET name=$1 WHERE id=$2', [name, req.session.userId]);
+      if (phone !== null) await query('UPDATE users SET phone=$1 WHERE id=$2', [phone === '' ? null : phone, req.session.userId]);
+      if (tenantName !== null) await query('UPDATE tenants SET name=$1 WHERE id=$2', [tenantName, req.session.tenantId]);
+      return send(res, 200, { saved: true });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (p === '/api/profile/photo' && method === 'POST') {
+    if (!requireDb(res)) return;
+    try {
+      const body = JSON.parse((await readBody(req, 4 * 1024 * 1024)).toString('utf8') || '{}');
+      const parsed = parseProfilePhoto(body.photo);
+      const stored = 'profile-' + req.session.userId + '-' + Date.now() + '.' + parsed.ext;
+      const prev = await query('SELECT photo_path FROM users WHERE id=$1', [req.session.userId]);
+      fs.writeFileSync(path.join(UPLOAD_DIR, stored), parsed.buf);
+      await query('UPDATE users SET photo_path=$1 WHERE id=$2', [stored, req.session.userId]);
+      if (prev.rows.length && prev.rows[0].photo_path) deleteProfilePhotoFile(prev.rows[0].photo_path);
+      return send(res, 200, { photo_path: stored, photo_url: profilePhotoUrl(stored) });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+  }
+  if (p === '/api/profile/photo' && method === 'DELETE') {
+    if (!requireDb(res)) return;
+    try {
+      const prev = await query('SELECT photo_path FROM users WHERE id=$1', [req.session.userId]);
+      await query('UPDATE users SET photo_path=NULL WHERE id=$1', [req.session.userId]);
+      if (prev.rows.length && prev.rows[0].photo_path) deleteProfilePhotoFile(prev.rows[0].photo_path);
+      return send(res, 200, { removed: true });
+    } catch (e) { return send(res, 500, { error: e.message }); }
   }
 
   // --- Dashboard ---
@@ -444,6 +524,21 @@ async function handle(req, res) {
       }
       return send(res, 405, { error: 'Método não permitido' });
     } catch (e) { return send(res, 500, { error: e.message }); }
+  }
+
+  // --- Foto de perfil (leitura pública, só arquivos profile-*) ---
+  // O nome do arquivo é validado pelo padrão fixo (sem barras, sem ".."),
+  // então não há path traversal nem exposição de outros arquivos de uploads/.
+  const uploadMatch = p.match(/^\/uploads\/([A-Za-z0-9._-]+)$/);
+  if (uploadMatch && method === 'GET') {
+    const fname = uploadMatch[1];
+    if (!PROFILE_PHOTO_RE.test(fname)) return send(res, 404, { error: 'Arquivo não encontrado' });
+    const filePath = path.join(UPLOAD_DIR, fname);
+    if (!filePath.startsWith(UPLOAD_DIR) || !fs.existsSync(filePath)) return send(res, 404, { error: 'Arquivo não encontrado' });
+    const ext = path.extname(fname).toLowerCase();
+    const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'public, max-age=86400' });
+    return fs.createReadStream(filePath).pipe(res);
   }
 
   // --- Arquivos estáticos (front) ---
