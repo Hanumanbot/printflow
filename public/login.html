@@ -27,30 +27,24 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;display:grid;place-items:center;padding:24px 16px}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:36px 32px 28px;max-width:420px;width:100%;text-align:center}
-  .brand-mark{width:56px;height:56px;border-radius:14px;background:var(--ink);display:grid;place-items:center;margin:0 auto 18px}
-  .brand-mark svg{width:32px;height:32px}
-  h1{font-size:26px;font-weight:800;letter-spacing:-.025em;margin:0}
+  .logo{display:block;width:100%;max-width:300px;height:auto;margin:0 auto 22px;background:#ffffff;border-radius:14px;padding:14px 18px}
   .sub{color:var(--ink-2);font-size:14px;margin:6px 0 24px}
   .btn-google{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;font-size:15px;padding:13px 16px;min-height:48px;text-decoration:none;cursor:pointer}
   .btn-google:hover{background:var(--surface-2)}
   .btn-google svg{width:20px;height:20px;flex:none}
-  .note{color:var(--ink-2);font-size:13px;margin:22px 0 0;text-align:left}
-  .note b{color:var(--ink)}
   .back{display:inline-block;margin-top:20px;color:var(--accent-ink);font-weight:700;font-size:13.5px;text-decoration:none}
   .err{display:none;background:var(--accent-soft);color:var(--accent-ink);border-radius:10px;padding:10px 14px;font-size:13.5px;font-weight:600;margin:0 0 16px}
 </style>
 </head>
 <body>
 <main class="card">
-  <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2 21 7v10l-9 5-9-5V7l9-5Z" stroke="#ff7a29" stroke-width="1.8"/><path d="M12 22V12M12 12 3 7m9 5 9-5" stroke="#ff7a29" stroke-width="1.8"/></svg></div>
-  <h1>3D System</h1>
+  <img class="logo" src="/logo.png" alt="3D System — Soluções em Impressão">
   <p class="sub">Gestão para impressão 3D — entre com sua conta Google.</p>
   <p class="err" id="err"></p>
   <a class="btn-google" href="/auth/google">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.1h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.2 3.7-8.6Z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-6-2.2-7-5.1L1.2 17.2C3.2 21.2 7.3 24 12 24Z"/><path fill="#FBBC05" d="M5 14.3c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.2 6.8C.4 8.4 0 10.1 0 12s.4 3.6 1.2 5.2L5 14.3Z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.2 2.8 1.2 6.8L5 9.7c1-2.9 3.8-5 7-5Z"/></svg>
     Entrar com o Google
   </a>
-  <p class="note">Cada conta Google tem <b>sua própria oficina</b>: pedidos, estoque, financeiro, clientes e arquivos ficam isolados das outras oficinas. No primeiro login, sua oficina é criada com o seu nome — você pode mudar o nome depois em <b>Configurações</b>.</p>
   <a class="back" href="/">← Voltar ao site</a>
 </main>
 <script>
