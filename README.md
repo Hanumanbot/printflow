@@ -136,7 +136,22 @@ A migration é idempotente (pode rodar mais de uma vez). Ela cria `tenants`, `us
 
 - **Adoção de dados órfãos só pelo admin:** registros com `tenant_id IS NULL` só são adotados quando o e-mail do dono (`usemultihub@gmail.com`) faz login. Outras contas novas não herdam nada.
 - **Plano e telefone impostos no servidor:** o guarda de `/api/*` bloqueia escritas (POST/PUT/PATCH/DELETE) de quem não cadastrou telefone (exceto o próprio `/api/profile` e `/api/auth/*`) e bloqueia as funções pagas para o plano free — não é só o cadeado do front. Funções pagas: Vitrine e Consignados (`consignments`, `partners`), Ensino (`lessons`), Ferramentas avançadas (`prompts`, `links`, `projects`) e arquivos 3D (`model_files`, `/api/files`). Gratuitas: Pedidos, Clientes, Estoque, Financeiro, Orçamento, Dashboard e Configurações. O admin é tratado como Plano Pago e nunca é bloqueado.
-- **Cabeçalhos de segurança:** nginx (443) envia `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` e `Strict-Transport-Security`; o servidor Node envia os três primeiros em toda resposta. Não há CSP restritiva porque o dashboard usa scripts inline (pendência conhecida).
+- **Cabeçalhos de segurança:** SÓ o nginx (443) envia `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` e `Strict-Transport-Security` — antes nginx e Node definiam os mesmos e a resposta chegava duplicada. Não há CSP restritiva porque o dashboard usa scripts inline (pendência conhecida).
+- **Fotos de perfil privadas:** `GET /uploads/:file` exige sessão válida e só serve a foto do próprio usuário (ou do admin). Anônimo recebe 401 e outro usuário recebe 403; antes qualquer pessoa baixava a foto de qualquer usuário.
+- **Upload 3D com validação de conteúdo:** `POST /api/files` valida o conteúdo, não só a extensão — STL binário (84 + n×50 bytes) ou ASCII (`solid`/`facet`/`endsolid`), OBJ texto (sem byte NUL, com marcadores `v`/`f`/`o`/`g`/`#`) e 3MF como ZIP (magic `PK`). O `Content-Type` do download é derivado da extensão, nunca do header enviado pelo cliente.
+- **Backups fora do Git:** `backups/` está no `.gitignore` — dumps com dados de todas as oficinas não podem mais ser commitados por acidente.
+- **Referências entre tenants bloqueadas:** no CRUD genérico, `client_id`/`partner_id` são verificados contra o tenant da sessão antes de INSERT/UPDATE; referência de outra oficina dá 400.
+- **URLs de aulas só http/https:** `lessons` e `links` rejeitam no servidor qualquer URL que não comece com `http://` ou `https://` (400), e o front só renderiza o link quando passa no mesmo teste — nada de `javascript:`.
+- **CSV sem injeção de fórmula:** `exportCSV()` prefixa com apóstrofo células que começam com `=`, `+`, `-` ou `@` e envolve todas as células em aspas com escape.
+- **Robustez:** `decodeURIComponent` (cookies, `x-filename`, arquivos estáticos) está em `try/catch` (400 em valor malformado, não 500) e o parâmetro `limit` é validado com `Number.isFinite` (default 100 quando inválido).
+- **Nome da oficina limitado:** `/api/settings` aplica o mesmo limite do perfil (1–120 caracteres, 400 se fora).
+- **Download sem quebra de header:** o nome original no `Content-Disposition` é sanitizado (sem `\r`, `\n` ou `"`).
+- **Renovação automática do SSL:** `scripts/renew-ssl.sh` (`certbot renew` + reload do nginx). Ativar na VPS com cron semanal — veja "Renovação do SSL" abaixo. O certificado atual expira em 2027-03-08.
+- **SESSION_SECRET fixo é obrigatório em produção:** sem ele o servidor gera um aleatório a cada restart e TODOS os usuários são deslogados (as sessões e os tokens CSRF dependem dele). O `.env.example` documenta isso.
+- **Sem persistência local silenciosa:** quando a API falha, `apiCreate()`/`apiDelete()` NÃO salvam mais no `localStorage` como se fossem dados reais — mostram um alerta de que nada foi salvo. `apiList()` continua lendo o cache local existente, mas exibe o aviso amarelo "dados salvos neste navegador (não sincronizados)".
+- **CSRF:** o servidor gera um token por sessão (HMAC do token da sessão com `SESSION_SECRET`), devolve em `GET /api/auth/me` e exige o header `X-CSRF-Token` em toda mutação de `/api/*` (403 sem ele). O front o envia em todas as mutações. `/api/auth/logout` é isento por ser idempotente (só apaga a própria sessão) e precisar funcionar mesmo com o token expirado.
+- **Revogação de sessão pelo admin:** `DELETE /api/admin/sessions/:userId` (só admin) apaga todas as sessões daquele usuário — nunca as do próprio admin. Rota de emergência (sem botão no front ainda).
+- **Timeouts no Node:** `server.timeout = 30000` e `server.headersTimeout = 10000` contra conexões lentas/exaustão (slow-loris).
 - **SRI nos scripts de CDN:** os três scripts do cdnjs (Three.js r128, JSZip 3.10.1, qrcode-generator 1.4.4) carregam com `integrity` (sha384) + `crossorigin="anonymous"`.
 - **Erros genéricos:** falhas 500 respondem sempre `{ error: 'Erro interno — tente novamente' }`; o detalhe vai só para o log do servidor. Códigos 401/403/404 e mensagens de validação 400 não mudaram.
 - **Rate limiting:** no máximo 10 req/min por IP em `/auth/*` e 10 uploads/min por IP em `POST /api/files`, no servidor (em memória) e no nginx (`limit_req`); acima disso, 429 com `Retry-After`.
@@ -154,6 +169,18 @@ docker compose run --rm certbot certonly --webroot -w /var/www/certbot -d SEU-DO
 5. Descomente o bloco 443 em `nginx.conf` e rode `docker compose restart nginx`.
 
 Deploy automático: a cada push na `main`, o GitHub Actions roda `.github/workflows/deploy.yml` por SSH. Configure os 5 Secrets no repo (Settings > Secrets and variables > Actions): `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT`, `DOMAIN`.
+
+## Renovação do SSL
+
+O certificado Let's Encrypt expira em 2027-03-08. Para renovar automaticamente, ative o cron semanal na VPS:
+
+```bash
+crontab -e
+# adicione esta linha (domingo, 3h):
+0 3 * * 0 cd /opt/3dsystem && ./scripts/renew-ssl.sh >> /var/log/3dsystem-renew.log 2>&1
+```
+
+O script roda `docker compose run --rm certbot renew` (só renova quando faltam menos de 30 dias) e recarrega o nginx. Para testar manualmente: `./scripts/renew-ssl.sh`.
 
 ## Teste na VPS (2 minutos)
 
