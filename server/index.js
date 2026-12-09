@@ -98,17 +98,14 @@ function tableOf(name) {
 }
 function isInt(v) { return /^\d+$/.test(String(v)); }
 // ---------- Segurança ----------
-// Cabeçalhos de segurança enviados em toda resposta do servidor.
-// HSTS fica só no nginx (HTTPS); aqui vão os demais. Não há CSP restritiva:
-// o app.html usa scripts inline, então uma CSP estrita quebraria o dashboard.
-const SEC_HEADERS = {
-  'X-Frame-Options': 'SAMEORIGIN',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
-};
+// Cabeçalhos de segurança: ficam SÓ no nginx (a borda), para não chegarem
+// duplicados ao navegador. O Node não os define mais — todo o tráfego de
+// produção passa pelo nginx; acesso direto ao Node (localhost) não os tem.
+// Não há CSP restritiva: o app.html usa scripts inline, então uma CSP
+// estrita quebraria o dashboard.
 function send(res, code, obj, type) {
   const body = type === 'text' ? String(obj) : JSON.stringify(obj);
-  res.writeHead(code, Object.assign({ 'Content-Type': type === 'text' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' }, SEC_HEADERS));
+  res.writeHead(code, { 'Content-Type': type === 'text' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' });
   res.end(body);
 }
 // Erro interno genérico: o detalhe vai só para o log do servidor; o cliente
@@ -127,7 +124,7 @@ function rateLimited(req, res, key, limit, windowMs) {
   if (arr.length >= limit) {
     RATE_LIMITS.set(key, arr);
     const retryAfter = Math.ceil((arr[0] + windowMs - now) / 1000);
-    res.writeHead(429, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': String(Math.max(retryAfter, 1)) }, SEC_HEADERS));
+    res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': String(Math.max(retryAfter, 1)) });
     res.end(JSON.stringify({ error: 'Muitas requisições — aguarde um momento e tente novamente' }));
     return true;
   }
@@ -156,6 +153,25 @@ function pick(body, cols) {
   for (const c of cols) if (body && Object.prototype.hasOwnProperty.call(body, c)) out[c] = body[c];
   return out;
 }
+function isHttpUrl(u) { return typeof u === 'string' && /^https?:\/\//i.test(u.trim()); }
+// B1: referências (client_id/partner_id) precisam pertencer ao tenant da
+// sessão — a FK sozinha só checa existência, não o dono. Sem isso, um tenant
+// podia criar um pedido apontando para o cliente de outra oficina.
+async function refBelongs(table, id, tid) {
+  if (id === null || id === undefined || id === '') return true;
+  if (!isInt(id)) return false;
+  const r = await query(`SELECT 1 FROM ${table} WHERE id=$1 AND tenant_id=$2`, [id, tid]);
+  return r.rows.length > 0;
+}
+async function checkRefs(table, data, tid) {
+  if (table === 'orders' || table === 'quotes') {
+    if (Object.prototype.hasOwnProperty.call(data, 'client_id') && !(await refBelongs('clients', data.client_id, tid))) return 'Cliente não encontrado ou de outra oficina';
+  }
+  if (table === 'consignments') {
+    if (Object.prototype.hasOwnProperty.call(data, 'partner_id') && !(await refBelongs('partners', data.partner_id, tid))) return 'Parceiro não encontrado ou de outra oficina';
+  }
+  return null;
+}
 function requireDb(res) {
   if (!pool) { send(res, 503, { error: 'Banco de dados não configurado (DATABASE_URL)' }); return false; }
   return true;
@@ -165,9 +181,28 @@ function parseCookies(req) {
   const out = {};
   (req.headers.cookie || '').split(';').forEach((part) => {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      const k = part.slice(0, i).trim();
+      const v = part.slice(i + 1).trim();
+      try { out[k] = decodeURIComponent(v); } catch (e) { out[k] = v; }
+    }
   });
   return out;
+}
+// ---------- CSRF ----------
+// Token por sessão, derivado do token da sessão com HMAC(SESSION_SECRET).
+// O front busca o token em GET /api/auth/me e o envia no header X-CSRF-Token
+// em toda mutação; o servidor o valida no guarda de /api/*.
+// /api/auth/logout é isento: é idempotente (só apaga a própria sessão) e
+// precisa funcionar mesmo com o token expirado.
+function csrfTokenFor(sessionToken) {
+  return crypto.createHmac('sha256', SESSION_SECRET).update(String(sessionToken || '')).digest('hex');
+}
+function csrfValid(req, session) {
+  const given = String(req.headers['x-csrf-token'] || '');
+  const want = String(session.csrf || '');
+  if (!given || given.length !== want.length) return false;
+  try { return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(want)); } catch (e) { return false; }
 }
 function isSecureReq(req) {
   return req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted || GOOGLE_REDIRECT_URI.startsWith('https://');
@@ -230,7 +265,7 @@ async function getSession(req) {
   const row = r.rows[0];
   // O e-mail do dono (admin) sempre tem acesso completo, como Plano Pago, mesmo que o plano gravado seja free.
   // needs_profile_completion: o telefone não vem do login do Google e é obrigatório — sem ele o app abre na tela de finalizar o perfil.
-  return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name, plan: isAdminEmail(row.email) ? 'paid' : (row.tenant_plan || 'free') }, needs_profile_completion: !(row.phone && String(row.phone).trim()) };
+  return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name, plan: isAdminEmail(row.email) ? 'paid' : (row.tenant_plan || 'free') }, needs_profile_completion: !(row.phone && String(row.phone).trim()), csrf: csrfTokenFor(token) };
 }
 // Exige sessão válida; responde 401/503 e retorna null quando não há. Em sucesso, retorna a sessão.
 // Sem cookie de sessão, responde 401 direto (sem precisar do banco).
@@ -328,6 +363,41 @@ function parseProfilePhoto(dataUrl) {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.stl': 'model/stl', '.obj': 'text/plain; charset=utf-8', '.3mf': 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml' };
 const ALLOWED_EXT = ['.stl', '.obj', '.3mf'];
+// Validação de conteúdo dos arquivos 3D (M8): não confia só na extensão.
+// STL binário: 84 bytes de header + contagem de triângulos coerente com o
+// tamanho (84 + n*50). STL ASCII: começa com "solid" e tem "facet"/"endsolid".
+// OBJ: texto (sem byte NUL) com marcadores típicos (v, f, o, g ou #).
+// 3MF: arquivo ZIP (magic PK\x03\x04 ou PK\x05\x06).
+// Retorna null quando válido, ou a mensagem de erro (400) quando inválido.
+function validateModelFile(buf, ext) {
+  if (ext === '.stl') {
+    if (buf.length >= 84) {
+      const n = buf.readUInt32LE(84);
+      if (84 + n * 50 === buf.length) return null;
+    }
+    const text = buf.toString('ascii', 0, Math.min(buf.length, 1024 * 1024));
+    if (/^solid/i.test(text) && /facet/i.test(text) && /endsolid/i.test(text)) return null;
+    return 'Arquivo STL inválido';
+  }
+  if (ext === '.obj') {
+    const sample = buf.subarray(0, Math.min(buf.length, 8192));
+    if (sample.includes(0)) return 'Arquivo OBJ inválido (conteúdo binário)';
+    if (/(^|\n)\s*(v\s|f\s|o\s|g\s|#)/.test(sample.toString('utf8'))) return null;
+    return 'Arquivo OBJ inválido';
+  }
+  if (ext === '.3mf') {
+    if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && (buf[2] === 0x03 || buf[2] === 0x05) && (buf[3] === 0x04 || buf[3] === 0x06)) return null;
+    return 'Arquivo 3MF inválido (não é um ZIP)';
+  }
+  return 'Formato não permitido';
+}
+// MIME do download derivado da extensão — nunca do Content-Type enviado
+// pelo cliente no upload (M8).
+function mimeForModelExt(ext) {
+  if (ext === '.stl') return 'model/stl';
+  if (ext === '.obj') return 'text/plain; charset=utf-8';
+  return 'application/octet-stream';
+}
 
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
@@ -400,7 +470,7 @@ async function handle(req, res) {
     if (!(await authReady())) return send(res, 503, { error: 'Auth/multi-tenant não instalado no banco — rode db/migrate-auth.sql' });
     const s = await getSession(req);
     if (!s) return send(res, 401, { error: 'Não autenticado' });
-    return send(res, 200, { user: s.user, tenant: s.tenant, is_admin: isAdminEmail(s.user.email), needs_profile_completion: s.needs_profile_completion === true });
+    return send(res, 200, { user: s.user, tenant: s.tenant, is_admin: isAdminEmail(s.user.email), needs_profile_completion: s.needs_profile_completion === true, csrf_token: s.csrf });
   }
   if (p === '/api/auth/logout' && method === 'POST') {
     try {
@@ -418,10 +488,15 @@ async function handle(req, res) {
     const s = await requireAuth(req, res);
     if (!s) return;
     req.session = s;
+    const isWrite = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+    // CSRF: mutações exigem o token da sessão no header X-CSRF-Token.
+    // /api/auth/logout não passa por este guarda e é isento (idempotente).
+    if (isWrite && !csrfValid(req, s)) {
+      return send(res, 403, { error: 'Token de segurança inválido — recarregue a página e tente novamente' });
+    }
     // Telefone obrigatório (imposto no servidor, não só no front): bloqueia
     // ESCRITAS até o telefone ser salvo. Exceções: o próprio perfil (é onde
     // o telefone é cadastrado) e /api/auth/* (ex.: logout).
-    const isWrite = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
     if (isWrite && s.needs_profile_completion && !p.startsWith('/api/profile') && !p.startsWith('/api/auth/')) {
       return send(res, 403, { error: 'Complete seu perfil: cadastre o telefone/WhatsApp antes de continuar' });
     }
@@ -538,6 +613,25 @@ async function handle(req, res) {
     } catch (e) { return serverError(res, e); }
   }
 
+  // Revogação de sessão pelo admin: derruba TODAS as sessões de um usuário
+  // (ex.: conta comprometida — a sessão valeria até 30 dias). Apaga só as
+  // sessões daquele usuário, nunca as do admin (revogar o próprio admin é
+  // proibido). O front ainda não tem botão para isso; é rota de emergência.
+  const revokeMatch = p.match(/^\/api\/admin\/sessions\/(\d+)$/);
+  if (revokeMatch && method === 'DELETE') {
+    if (!requireDb(res)) return;
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const targetId = revokeMatch[1];
+      const u = await query('SELECT email FROM users WHERE id=$1', [targetId]);
+      if (!u.rows.length) return send(res, 404, { error: 'Usuário não encontrado' });
+      if (isAdminEmail(u.rows[0].email)) return send(res, 403, { error: 'Não é possível revogar as sessões do administrador' });
+      const r = await query('DELETE FROM sessions WHERE user_id=$1', [targetId]);
+      return send(res, 200, { revoked: true, user_id: Number(targetId), sessions_deleted: r.rowCount });
+    } catch (e) { return serverError(res, e); }
+  }
+
   // --- Dashboard ---
   if (p === '/api/dashboard' && method === 'GET') {
     if (!requireDb(res)) return;
@@ -565,7 +659,8 @@ async function handle(req, res) {
     const tid = req.session.tenantId;
     try {
       if (method === 'GET' && !id) {
-        const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 100)));
+        const rawLimit = Number(url.searchParams.get('limit') || 100);
+        const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, rawLimit)) : 100;
         const r = await query(`SELECT ${spec.read.join(',')} FROM ${table} WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT $2`, [tid, limit]);
         return send(res, 200, r.rows);
       }
@@ -579,6 +674,9 @@ async function handle(req, res) {
         const body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8') || '{}');
         const data = pick(body, spec.cols);
         if (!Object.keys(data).length) return send(res, 400, { error: 'Nenhum campo válido' });
+        const refErr = await checkRefs(table, data, tid);
+        if (refErr) return send(res, 400, { error: refErr });
+        if ((table === 'lessons' || table === 'links') && data.url !== undefined && data.url !== null && data.url !== '' && !isHttpUrl(data.url)) return send(res, 400, { error: 'URL inválida — use http:// ou https://' });
         const keys = Object.keys(data);
         const vals = keys.map((k) => data[k]);
         const r = await query(`INSERT INTO ${table} (${keys.join(',')},tenant_id) VALUES (${keys.map((_, i) => '$' + (i + 1)).join(',')},$${keys.length + 1}) RETURNING ${spec.read.join(',')}`, [...vals, tid]);
@@ -589,6 +687,9 @@ async function handle(req, res) {
         const body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8') || '{}');
         const data = pick(body, spec.cols);
         if (!Object.keys(data).length) return send(res, 400, { error: 'Nenhum campo válido' });
+        const refErr = await checkRefs(table, data, tid);
+        if (refErr) return send(res, 400, { error: refErr });
+        if ((table === 'lessons' || table === 'links') && data.url !== undefined && data.url !== null && data.url !== '' && !isHttpUrl(data.url)) return send(res, 400, { error: 'URL inválida — use http:// ou https://' });
         const keys = Object.keys(data);
         const vals = keys.map((k) => data[k]);
         const r = await query(`UPDATE ${table} SET ${keys.map((k, i) => k + '=$' + (i + 1)).join(',')} WHERE id=$${keys.length + 1} AND tenant_id=$${keys.length + 2} RETURNING ${spec.read.join(',')}`, [...vals, id, tid]);
@@ -622,7 +723,12 @@ async function handle(req, res) {
           await query("INSERT INTO app_settings (tenant_id, key, value) VALUES ($1,$2,$3) ON CONFLICT (tenant_id, key) DO UPDATE SET value=EXCLUDED.value", [tid, k, String(v)]);
         }
         // Nome da oficina editável em Configurações: mantém o nome do tenant em sincronia.
-        if (body.workshop_name) await query('UPDATE tenants SET name=$1 WHERE id=$2', [String(body.workshop_name), tid]);
+        // Mesmo limite do perfil: 1 a 120 caracteres.
+        if (body.workshop_name !== undefined && body.workshop_name !== null && body.workshop_name !== '') {
+          const wsName = String(body.workshop_name).trim();
+          if (wsName.length < 1 || wsName.length > 120) return send(res, 400, { error: 'Nome da oficina inválido (1 a 120 caracteres)' });
+          await query('UPDATE tenants SET name=$1 WHERE id=$2', [wsName, tid]);
+        }
         return send(res, 200, { saved: true });
       }
       return send(res, 405, { error: 'Método não permitido' });
@@ -639,17 +745,23 @@ async function handle(req, res) {
   }
   if (p === '/api/files' && method === 'POST') {
     // Upload simples: corpo binário + cabeçalhos x-filename / x-kind
-    const filename = path.basename(decodeURIComponent(req.headers['x-filename'] || 'modelo.stl'));
+    let filename;
+    try { filename = path.basename(decodeURIComponent(req.headers['x-filename'] || 'modelo.stl')); }
+    catch (e) { return send(res, 400, { error: 'Nome de arquivo inválido' }); }
     const ext = path.extname(filename).toLowerCase();
     if (!ALLOWED_EXT.includes(ext)) return send(res, 400, { error: 'Formato não permitido. Use .stl, .obj ou .3mf' });
     try {
       const buf = await readBody(req, MAX_FILE_BYTES);
       if (!buf.length) return send(res, 400, { error: 'Arquivo vazio' });
+      const contentErr = validateModelFile(buf, ext);
+      if (contentErr) return send(res, 400, { error: contentErr });
       const stored = Date.now() + '-' + crypto.randomBytes(6).toString('hex') + ext;
       fs.writeFileSync(path.join(UPLOAD_DIR, stored), buf);
       if (pool) {
-        const r = await query('INSERT INTO model_files (name, original_name, mime, size_bytes, kind, tenant_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, name, original_name, mime, size_bytes, kind, created_at', [stored, filename, req.headers['content-type'] || 'application/octet-stream', buf.length, req.headers['x-kind'] || 'upload', req.session.tenantId]);
-        return send(res, 201, r.rows[0]);
+        try {
+          const r = await query('INSERT INTO model_files (name, original_name, mime, size_bytes, kind, tenant_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, name, original_name, mime, size_bytes, kind, created_at', [stored, filename, mimeForModelExt(ext), buf.length, req.headers['x-kind'] || 'upload', req.session.tenantId]);
+          return send(res, 201, r.rows[0]);
+        } catch (e) { return serverError(res, e); }
       }
       return send(res, 201, { name: stored, original_name: filename, size_bytes: buf.length });
     } catch (e) { return send(res, 400, { error: e.message }); }
@@ -665,7 +777,9 @@ async function handle(req, res) {
       const filePath = path.join(UPLOAD_DIR, path.basename(row.name));
       if (method === 'GET') {
         if (!fs.existsSync(filePath)) return send(res, 404, { error: 'Arquivo não está no disco' });
-        res.writeHead(200, { 'Content-Type': row.mime || 'application/octet-stream', 'Content-Disposition': 'attachment; filename="' + row.original_name.replace(/"/g, '') + '"' });
+        // MIME derivado da extensão (nunca do Content-Type enviado no upload)
+        // e nome sanitizado no Content-Disposition (sem \r, \n ou aspas).
+        res.writeHead(200, { 'Content-Type': mimeForModelExt(path.extname(row.name).toLowerCase()), 'Content-Disposition': 'attachment; filename="' + String(row.original_name).replace(/[\r\n"]/g, '') + '"' });
         return fs.createReadStream(filePath).pipe(res);
       }
       if (method === 'DELETE') {
@@ -677,24 +791,35 @@ async function handle(req, res) {
     } catch (e) { return serverError(res, e); }
   }
 
-  // --- Foto de perfil (leitura pública, só arquivos profile-*) ---
-  // O nome do arquivo é validado pelo padrão fixo (sem barras, sem ".."),
-  // então não há path traversal nem exposição de outros arquivos de uploads/.
+  // --- Foto de perfil (leitura PRIVADA — exige sessão e dono) ---
+  // Antes as fotos eram públicas e enumeráveis por qualquer anônimo. Agora
+  // só o próprio usuário (ou o admin) baixa a foto: anônimo recebe 401 e
+  // outro usuário recebe 403. A autenticação vem antes de qualquer 404, e
+  // o nome continua validado pelo padrão fixo (sem barras, sem "..").
   const uploadMatch = p.match(/^\/uploads\/([A-Za-z0-9._-]+)$/);
   if (uploadMatch && method === 'GET') {
+    const s = await requireAuth(req, res);
+    if (!s) return;
     const fname = uploadMatch[1];
     if (!PROFILE_PHOTO_RE.test(fname)) return send(res, 404, { error: 'Arquivo não encontrado' });
+    try {
+      const r = await query('SELECT photo_path FROM users WHERE id=$1', [s.userId]);
+      const own = r.rows.length && r.rows[0].photo_path === fname;
+      if (!own && !isAdminEmail(s.user.email)) return send(res, 403, { error: 'Acesso restrito' });
+    } catch (e) { return serverError(res, e); }
     const filePath = path.join(UPLOAD_DIR, fname);
     if (!filePath.startsWith(UPLOAD_DIR) || !fs.existsSync(filePath)) return send(res, 404, { error: 'Arquivo não encontrado' });
     const ext = path.extname(fname).toLowerCase();
     const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
-    res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'public, max-age=86400' });
+    res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'private, max-age=86400' });
     return fs.createReadStream(filePath).pipe(res);
   }
 
   // --- Arquivos estáticos (front) ---
   if (method === 'GET') {
-    let filePath = path.join(PUBLIC_DIR, p === '/' ? 'index.html' : decodeURIComponent(p));
+    let rawPath;
+    try { rawPath = decodeURIComponent(p); } catch (e) { return send(res, 400, { error: 'URL inválida' }); }
+    let filePath = path.join(PUBLIC_DIR, rawPath === '/' ? 'index.html' : rawPath);
     if (!filePath.startsWith(PUBLIC_DIR)) return send(res, 403, { error: 'Proibido' });
     if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) filePath = path.join(filePath, 'index.html');
     if (!fs.existsSync(filePath)) return send(res, 404, 'Não encontrado' , 'text');
@@ -705,5 +830,9 @@ async function handle(req, res) {
 }
 
 const server = http.createServer((req, res) => { handle(req, res).catch((e) => { try { serverError(res, e); } catch (_) {} }); });
+// Limites contra conexões lentas/exaustão (slow-loris): o nginx na frente
+// também impõe limites, mas o Node não pode ficar sem os seus.
+server.timeout = 30000;
+server.headersTimeout = 10000;
 server.listen(PORT, HOST, () => console.log('3D System ouvindo em http://' + HOST + ':' + PORT));
 module.exports = { server };
