@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-3dsystem}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-troque-esta-senha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
       POSTGRES_DB: ${POSTGRES_DB:-3dsystem}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -16,7 +16,7 @@ services:
     depends_on: [db]
     environment:
       PORT: 3000
-      DATABASE_URL: postgres://${POSTGRES_USER:-3dsystem}:${POSTGRES_PASSWORD:-troque-esta-senha}@db:5432/${POSTGRES_DB:-3dsystem}
+      DATABASE_URL: postgres://${POSTGRES_USER:-3dsystem}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@db:5432/${POSTGRES_DB:-3dsystem}
       UPLOAD_DIR: /app/uploads
       # Login com Google (valores do .env; sem eles o /auth/google responde 503)
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
