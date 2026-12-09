@@ -127,10 +127,20 @@ A migration é idempotente (pode rodar mais de uma vez). Ela cria `tenants`, `us
 ### Como funciona o tenant
 
 - O primeiro login de um Google novo cria um tenant com o nome da oficina = nome do usuário Google (editável depois em **Configurações**, que salva em `workshop_name` e sincroniza o nome do tenant) e o usuário vira `owner` desse tenant.
-- **Dados antigos sem tenant são adotados pelo primeiro tenant que fizer login** (`UPDATE ... WHERE tenant_id IS NULL`). Depois disso não sobra registro sem tenant, então os próximos logins começam com a oficina vazia.
+- **Dados antigos sem tenant são adotados SOMENTE quando o admin (dono, `usemultihub@gmail.com`) faz login** (`UPDATE ... WHERE tenant_id IS NULL`). Qualquer outra conta nova começa com a oficina vazia e não herda nada — antes, qualquer primeiro login adotava os órfãos.
 - A sessão dura 30 dias (cookie `session`, HttpOnly, SameSite=Lax, Secure em HTTPS). Só o hash SHA-256 do token fica no banco.
 - Todas as rotas `/api/*` exigem sessão válida (401 sem ela), exceto `/api/health` (pública) e `/api/auth/me` (que é quem diz se há sessão). O front redireciona para `/login.html` quando recebe 401.
 - Sem as credenciais Google no `.env`, `/auth/google` responde 503. Sem a migration rodada, as rotas protegidas respondem 503 pedindo para rodar `db/migrate-auth.sql` — o servidor continua subindo normalmente.
+
+## Segurança
+
+- **Adoção de dados órfãos só pelo admin:** registros com `tenant_id IS NULL` só são adotados quando o e-mail do dono (`usemultihub@gmail.com`) faz login. Outras contas novas não herdam nada.
+- **Plano e telefone impostos no servidor:** o guarda de `/api/*` bloqueia escritas (POST/PUT/PATCH/DELETE) de quem não cadastrou telefone (exceto o próprio `/api/profile` e `/api/auth/*`) e bloqueia as funções pagas para o plano free — não é só o cadeado do front. Funções pagas: Vitrine e Consignados (`consignments`, `partners`), Ensino (`lessons`), Ferramentas avançadas (`prompts`, `links`, `projects`) e arquivos 3D (`model_files`, `/api/files`). Gratuitas: Pedidos, Clientes, Estoque, Financeiro, Orçamento, Dashboard e Configurações. O admin é tratado como Plano Pago e nunca é bloqueado.
+- **Cabeçalhos de segurança:** nginx (443) envia `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` e `Strict-Transport-Security`; o servidor Node envia os três primeiros em toda resposta. Não há CSP restritiva porque o dashboard usa scripts inline (pendência conhecida).
+- **SRI nos scripts de CDN:** os três scripts do cdnjs (Three.js r128, JSZip 3.10.1, qrcode-generator 1.4.4) carregam com `integrity` (sha384) + `crossorigin="anonymous"`.
+- **Erros genéricos:** falhas 500 respondem sempre `{ error: 'Erro interno — tente novamente' }`; o detalhe vai só para o log do servidor. Códigos 401/403/404 e mensagens de validação 400 não mudaram.
+- **Rate limiting:** no máximo 10 req/min por IP em `/auth/*` e 10 uploads/min por IP em `POST /api/files`, no servidor (em memória) e no nginx (`limit_req`); acima disso, 429 com `Retry-After`.
+- **Senha do Postgres sem default:** `docker-compose.yml` exige `POSTGRES_PASSWORD` no `.env` (`${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}`) e falha sem ele, em vez de subir com uma senha padrão conhecida.
 
 ## Deploy na VPS Linux (HostGator)
 
