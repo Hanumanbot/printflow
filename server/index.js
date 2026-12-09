@@ -60,6 +60,21 @@ const TABLES = {
 };
 const FINANCE_ALIAS = { finance: 'transactions' };
 // ---------- Planos (sem checkout/pagamento ainda) ----------
+// Funções pagas (exigem Plano Pago no servidor, não só o cadeado do front):
+// Vitrine e Consignados (consignments, partners), Ensino (lessons),
+// Ferramentas avançadas (prompts, links, projects) e arquivos 3D / Geradores
+// (model_files, /api/files). Funções gratuitas: Pedidos (orders), Clientes
+// (clients), Estoque (inventory), Financeiro (transactions), Orçamento (quotes),
+// Calculadora (não usa API) e Configurações (app_settings, /api/settings).
+// O admin (ADMIN_EMAIL) já é tratado como 'paid' em getSession() e nunca é bloqueado.
+const PAID_TABLES = new Set(['consignments', 'partners', 'lessons', 'links', 'prompts', 'projects', 'model_files']);
+function paidRoute(pathname) {
+  if (pathname === '/api/files' || pathname.startsWith('/api/files/')) return true;
+  const m = pathname.match(/^\/api\/([a-z_]+)(?:\/\d+)?$/);
+  if (!m) return false;
+  const t = tableOf(m[1]);
+  return !!(t && PAID_TABLES.has(t));
+}
 // free: R$ 0 para sempre. paid: R$ 19,90/mês, semestral R$ 107,90 (10% OFF), anual R$ 199,00 (17% OFF).
 // O pagamento do Plano Pago ainda não existe — o gate no front é suave (aviso, sem bloquear o uso).
 const PLANS = {
@@ -82,10 +97,47 @@ function tableOf(name) {
   return null;
 }
 function isInt(v) { return /^\d+$/.test(String(v)); }
+// ---------- Segurança ----------
+// Cabeçalhos de segurança enviados em toda resposta do servidor.
+// HSTS fica só no nginx (HTTPS); aqui vão os demais. Não há CSP restritiva:
+// o app.html usa scripts inline, então uma CSP estrita quebraria o dashboard.
+const SEC_HEADERS = {
+  'X-Frame-Options': 'SAMEORIGIN',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
 function send(res, code, obj, type) {
   const body = type === 'text' ? String(obj) : JSON.stringify(obj);
-  res.writeHead(code, { 'Content-Type': type === 'text' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' });
+  res.writeHead(code, Object.assign({ 'Content-Type': type === 'text' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' }, SEC_HEADERS));
   res.end(body);
+}
+// Erro interno genérico: o detalhe vai só para o log do servidor; o cliente
+// recebe sempre a mesma mensagem, sem vazar host, tabelas ou mensagens do driver.
+function serverError(res, e) {
+  try { console.error('[erro]', e && e.stack ? e.stack : e); } catch (_) {}
+  return send(res, 500, { error: 'Erro interno — tente novamente' });
+}
+// ---------- Rate limiting (em memória, por IP) ----------
+// Sem dependências novas. Cada chave guarda os instantes (ms) das requisições
+// dentro da janela; entradas antigas são descartadas a cada checagem.
+const RATE_LIMITS = new Map();
+function rateLimited(req, res, key, limit, windowMs) {
+  const now = Date.now();
+  const arr = (RATE_LIMITS.get(key) || []).filter((t) => now - t < windowMs);
+  if (arr.length >= limit) {
+    RATE_LIMITS.set(key, arr);
+    const retryAfter = Math.ceil((arr[0] + windowMs - now) / 1000);
+    res.writeHead(429, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': String(Math.max(retryAfter, 1)) }, SEC_HEADERS));
+    res.end(JSON.stringify({ error: 'Muitas requisições — aguarde um momento e tente novamente' }));
+    return true;
+  }
+  arr.push(now);
+  RATE_LIMITS.set(key, arr);
+  return false;
+}
+function clientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || (req.socket && req.socket.remoteAddress) || 'desconhecido';
 }
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
@@ -231,8 +283,14 @@ async function findOrCreateGoogleUser(client, profile) {
   const tenantId = tr.rows[0].id;
   const u = await client.query("INSERT INTO users (tenant_id, google_sub, email, name, picture, role) VALUES ($1,$2,$3,$4,$5,'owner') RETURNING id", [tenantId, sub, email, name, picture]);
   await client.query('UPDATE tenants SET owner_user_id=$1 WHERE id=$2', [u.rows[0].id, tenantId]);
-  for (const tb of DATA_TABLES) {
-    await client.query('UPDATE ' + tb + ' SET tenant_id=$1 WHERE tenant_id IS NULL', [tenantId]);
+  // Adoção de dados antigos sem tenant: SÓ o admin (dono) adota. Se qualquer
+  // conta nova adotasse os órfãos, um estranho herdaria pedidos, clientes e
+  // financeiro do dono. Registros órfãos que sobrarem ficam sem dono até o
+  // admin entrar e adotá-los (ou até serem tratados manualmente no banco).
+  if (isAdminEmail(email)) {
+    for (const tb of DATA_TABLES) {
+      await client.query('UPDATE ' + tb + ' SET tenant_id=$1 WHERE tenant_id IS NULL', [tenantId]);
+    }
   }
   return { userId: u.rows[0].id, tenantId, tenantName: name };
 }
@@ -276,10 +334,16 @@ async function handle(req, res) {
   const p = url.pathname;
   const method = req.method;
 
+  // Rate limiting: /auth/* no máximo 10 req/min por IP; upload de arquivo 3D
+  // no máximo 10 uploads/min por IP. Acima disso, 429 com Retry-After.
+  const ip = clientIp(req);
+  if (p.startsWith('/auth/') && rateLimited(req, res, 'auth:' + ip, 10, 60 * 1000)) return;
+  if (p === '/api/files' && method === 'POST' && rateLimited(req, res, 'upload:' + ip, 10, 60 * 1000)) return;
+
   // --- Saúde ---
   if (p === '/api/health' && method === 'GET') {
     let db = 'sem banco';
-    if (pool) { try { await pool.query('SELECT 1'); db = 'ok'; } catch (e) { db = 'erro: ' + e.message; } }
+    if (pool) { try { await pool.query('SELECT 1'); db = 'ok'; } catch (e) { console.error('[health] falha no banco:', e && e.message ? e.message : e); db = 'erro'; } }
     return send(res, 200, { status: 'ok', app: '3dsystem', db, time: new Date().toISOString() });
   }
 
@@ -326,7 +390,7 @@ async function handle(req, res) {
         });
         return res.end();
       } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
-    } catch (e) { return send(res, 500, 'Falha no login com Google: ' + e.message , 'text'); }
+    } catch (e) { console.error('[auth] falha no login com Google:', e && e.message ? e.message : e); return send(res, 500, 'Falha no login com Google — tente novamente' , 'text'); }
   }
   if (p === '/api/plans' && method === 'GET') {
     return send(res, 200, { plans: [PLANS.free, PLANS.paid] });
@@ -349,11 +413,23 @@ async function handle(req, res) {
     return res.end(JSON.stringify({ logged_out: true }));
   }
 
-  // --- Guarda: todas as rotas /api/* exigem sessão, exceto /api/health, /api/auth/me e /api/auth/logout ---
+  // --- Guarda: todas as rotas /api/* exigem sessão, exceto /api/health, /api/plans, /api/auth/me e /api/auth/logout ---
   if (p.startsWith('/api/') && p !== '/api/health' && p !== '/api/plans' && p !== '/api/auth/me' && p !== '/api/auth/logout') {
     const s = await requireAuth(req, res);
     if (!s) return;
     req.session = s;
+    // Telefone obrigatório (imposto no servidor, não só no front): bloqueia
+    // ESCRITAS até o telefone ser salvo. Exceções: o próprio perfil (é onde
+    // o telefone é cadastrado) e /api/auth/* (ex.: logout).
+    const isWrite = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+    if (isWrite && s.needs_profile_completion && !p.startsWith('/api/profile') && !p.startsWith('/api/auth/')) {
+      return send(res, 403, { error: 'Complete seu perfil: cadastre o telefone/WhatsApp antes de continuar' });
+    }
+    // Plano Pago (imposto no servidor, não só o cadeado do front): funções
+    // pagas exigem plano 'paid'. O admin já vem como 'paid' em getSession().
+    if (paidRoute(p) && s.tenant.plan !== 'paid') {
+      return send(res, 403, { error: 'Recurso do Plano Pago — assine o Plano Pago para usar esta função' });
+    }
   }
 
   // --- Perfil do usuário (Meu perfil) — exige sessão (req.session já vem do guarda acima) ---
@@ -364,7 +440,7 @@ async function handle(req, res) {
       if (!r.rows.length) return send(res, 404, { error: 'Usuário não encontrado' });
       const row = r.rows[0];
       return send(res, 200, { id: row.id, name: row.name, email: row.email, picture: row.picture, phone: row.phone || '', photo_path: row.photo_path || null, photo_url: profilePhotoUrl(row.photo_path), is_admin: isAdminEmail(row.email), needs_profile_completion: !(row.phone && String(row.phone).trim()), tenant: { id: row.tenant_id, name: row.tenant_name, plan: isAdminEmail(row.email) ? 'paid' : (row.tenant_plan || 'free') } });
-    } catch (e) { return send(res, 500, { error: e.message }); }
+    } catch (e) { return serverError(res, e); }
   }
   if (p === '/api/profile' && (method === 'PUT' || method === 'PATCH')) {
     if (!requireDb(res)) return;
@@ -407,7 +483,7 @@ async function handle(req, res) {
       await query('UPDATE users SET photo_path=NULL WHERE id=$1', [req.session.userId]);
       if (prev.rows.length && prev.rows[0].photo_path) deleteProfilePhotoFile(prev.rows[0].photo_path);
       return send(res, 200, { removed: true });
-    } catch (e) { return send(res, 500, { error: e.message }); }
+    } catch (e) { return serverError(res, e); }
   }
 
   // --- Administração (só o dono — ADMIN_EMAIL) ---
@@ -427,7 +503,7 @@ async function handle(req, res) {
         ' FROM tenants t LEFT JOIN users u ON u.id=t.owner_user_id ORDER BY t.created_at DESC'
       );
       return send(res, 200, r.rows);
-    } catch (e) { return send(res, 500, { error: e.message }); }
+    } catch (e) { return serverError(res, e); }
   }
   // Qualificador de leads: pontuação calculada das tabelas reais (nada inventado).
   // +30 se tem 5+ pedidos | +20 se tem 3+ clientes | +20 se tem pedido nos últimos 7 dias
@@ -459,7 +535,7 @@ async function handle(req, res) {
       });
       leads.sort((a, b) => b.score - a.score);
       return send(res, 200, leads);
-    } catch (e) { return send(res, 500, { error: e.message }); }
+    } catch (e) { return serverError(res, e); }
   }
 
   // --- Dashboard ---
@@ -475,7 +551,7 @@ async function handle(req, res) {
       ]);
       const recent = await query('SELECT id, title, status, due_date, price FROM orders WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 10', [tid]);
       return send(res, 200, { active_orders: o.rows[0].n, month_revenue: t.rows[0].total, low_stock: inv.rows[0].n, overdue: c.rows[0].n, recent_orders: recent.rows });
-    } catch (e) { return send(res, 500, { error: e.message }); }
+    } catch (e) { return serverError(res, e); }
   }
 
   // --- CRUD genérico com whitelist ---
@@ -526,7 +602,7 @@ async function handle(req, res) {
         return send(res, 200, { deleted: true, id: Number(id) });
       }
       return send(res, 405, { error: 'Método não permitido' });
-    } catch (e) { return send(res, 500, { error: e.message }); }
+    } catch (e) { return serverError(res, e); }
   }
 
   // --- Configurações (chave/valor) ---
@@ -550,7 +626,7 @@ async function handle(req, res) {
         return send(res, 200, { saved: true });
       }
       return send(res, 405, { error: 'Método não permitido' });
-    } catch (e) { return send(res, 500, { error: e.message }); }
+    } catch (e) { return serverError(res, e); }
   }
 
   // --- Arquivos 3D: upload / lista / download / excluir ---
@@ -559,7 +635,7 @@ async function handle(req, res) {
     try {
       const r = await query('SELECT id, name, original_name, mime, size_bytes, kind, created_at FROM model_files WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 200', [req.session.tenantId]);
       return send(res, 200, r.rows);
-    } catch (e) { return send(res, 500, { error: e.message }); }
+    } catch (e) { return serverError(res, e); }
   }
   if (p === '/api/files' && method === 'POST') {
     // Upload simples: corpo binário + cabeçalhos x-filename / x-kind
@@ -598,7 +674,7 @@ async function handle(req, res) {
         return send(res, 200, { deleted: true, id: Number(fid) });
       }
       return send(res, 405, { error: 'Método não permitido' });
-    } catch (e) { return send(res, 500, { error: e.message }); }
+    } catch (e) { return serverError(res, e); }
   }
 
   // --- Foto de perfil (leitura pública, só arquivos profile-*) ---
@@ -628,6 +704,6 @@ async function handle(req, res) {
   return send(res, 404, { error: 'Não encontrado' });
 }
 
-const server = http.createServer((req, res) => { handle(req, res).catch((e) => { try { send(res, 500, { error: e.message }); } catch (_) {} }); });
+const server = http.createServer((req, res) => { handle(req, res).catch((e) => { try { serverError(res, e); } catch (_) {} }); });
 server.listen(PORT, HOST, () => console.log('3D System ouvindo em http://' + HOST + ':' + PORT));
 module.exports = { server };
