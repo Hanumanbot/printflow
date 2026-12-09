@@ -173,11 +173,12 @@ async function getSession(req) {
   const token = parseCookies(req).session;
   if (!token) return null;
   const hash = crypto.createHash('sha256').update(token).digest('hex');
-  const r = await query('SELECT s.user_id, s.tenant_id, u.name, u.email, u.picture, t.name AS tenant_name, t.plan AS tenant_plan FROM sessions s JOIN users u ON u.id=s.user_id JOIN tenants t ON t.id=s.tenant_id WHERE s.token_hash=$1 AND s.expires_at > now()', [hash]);
+  const r = await query('SELECT s.user_id, s.tenant_id, u.name, u.email, u.picture, u.phone, t.name AS tenant_name, t.plan AS tenant_plan FROM sessions s JOIN users u ON u.id=s.user_id JOIN tenants t ON t.id=s.tenant_id WHERE s.token_hash=$1 AND s.expires_at > now()', [hash]);
   if (!r.rows.length) return null;
   const row = r.rows[0];
   // O e-mail do dono (admin) sempre tem acesso completo, como Plano Pago, mesmo que o plano gravado seja free.
-  return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name, plan: isAdminEmail(row.email) ? 'paid' : (row.tenant_plan || 'free') } };
+  // needs_profile_completion: o telefone não vem do login do Google e é obrigatório — sem ele o app abre na tela de finalizar o perfil.
+  return { userId: row.user_id, tenantId: row.tenant_id, user: { name: row.name, email: row.email, picture: row.picture }, tenant: { id: row.tenant_id, name: row.tenant_name, plan: isAdminEmail(row.email) ? 'paid' : (row.tenant_plan || 'free') }, needs_profile_completion: !(row.phone && String(row.phone).trim()) };
 }
 // Exige sessão válida; responde 401/503 e retorna null quando não há. Em sucesso, retorna a sessão.
 // Sem cookie de sessão, responde 401 direto (sem precisar do banco).
@@ -335,7 +336,7 @@ async function handle(req, res) {
     if (!(await authReady())) return send(res, 503, { error: 'Auth/multi-tenant não instalado no banco — rode db/migrate-auth.sql' });
     const s = await getSession(req);
     if (!s) return send(res, 401, { error: 'Não autenticado' });
-    return send(res, 200, { user: s.user, tenant: s.tenant, is_admin: isAdminEmail(s.user.email) });
+    return send(res, 200, { user: s.user, tenant: s.tenant, is_admin: isAdminEmail(s.user.email), needs_profile_completion: s.needs_profile_completion === true });
   }
   if (p === '/api/auth/logout' && method === 'POST') {
     try {
@@ -362,7 +363,7 @@ async function handle(req, res) {
       const r = await query('SELECT u.id, u.name, u.email, u.picture, u.phone, u.photo_path, t.id AS tenant_id, t.name AS tenant_name, t.plan AS tenant_plan FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=$1', [req.session.userId]);
       if (!r.rows.length) return send(res, 404, { error: 'Usuário não encontrado' });
       const row = r.rows[0];
-      return send(res, 200, { id: row.id, name: row.name, email: row.email, picture: row.picture, phone: row.phone || '', photo_path: row.photo_path || null, photo_url: profilePhotoUrl(row.photo_path), is_admin: isAdminEmail(row.email), tenant: { id: row.tenant_id, name: row.tenant_name, plan: isAdminEmail(row.email) ? 'paid' : (row.tenant_plan || 'free') } });
+      return send(res, 200, { id: row.id, name: row.name, email: row.email, picture: row.picture, phone: row.phone || '', photo_path: row.photo_path || null, photo_url: profilePhotoUrl(row.photo_path), is_admin: isAdminEmail(row.email), needs_profile_completion: !(row.phone && String(row.phone).trim()), tenant: { id: row.tenant_id, name: row.tenant_name, plan: isAdminEmail(row.email) ? 'paid' : (row.tenant_plan || 'free') } });
     } catch (e) { return send(res, 500, { error: e.message }); }
   }
   if (p === '/api/profile' && (method === 'PUT' || method === 'PATCH')) {
@@ -373,10 +374,15 @@ async function handle(req, res) {
       const phone = typeof body.phone === 'string' ? body.phone.replace(/\D/g, '') : null;
       const tenantName = typeof body.tenant_name === 'string' ? body.tenant_name.trim() : (typeof body.workshop_name === 'string' ? body.workshop_name.trim() : null);
       if (name !== null && (name.length < 1 || name.length > 120)) return send(res, 400, { error: 'Nome inválido (1 a 120 caracteres)' });
-      if (phone !== null && phone.length > 15) return send(res, 400, { error: 'Telefone inválido (no máximo 15 dígitos)' });
+      // Telefone/WhatsApp é obrigatório: o Google não o fornece e ele não pode ficar vazio nem ser apagado.
+      // Válido: 10 ou 11 dígitos (com DDD). Quem ainda não tem telefone gravado precisa enviá-lo nesta requisição.
+      const cur = await query('SELECT phone FROM users WHERE id=$1', [req.session.userId]);
+      const currentPhone = cur.rows.length && cur.rows[0].phone ? String(cur.rows[0].phone).replace(/\D/g, '') : '';
+      if (phone !== null && (phone.length < 10 || phone.length > 11)) return send(res, 400, { error: 'Telefone/WhatsApp obrigatório: informe um número válido com DDD (10 ou 11 dígitos)' });
+      if (phone === null && currentPhone.length < 10) return send(res, 400, { error: 'Telefone/WhatsApp obrigatório: informe um número válido com DDD (10 ou 11 dígitos)' });
       if (tenantName !== null && (tenantName.length < 1 || tenantName.length > 120)) return send(res, 400, { error: 'Nome da oficina inválido (1 a 120 caracteres)' });
       if (name !== null) await query('UPDATE users SET name=$1 WHERE id=$2', [name, req.session.userId]);
-      if (phone !== null) await query('UPDATE users SET phone=$1 WHERE id=$2', [phone === '' ? null : phone, req.session.userId]);
+      if (phone !== null) await query('UPDATE users SET phone=$1 WHERE id=$2', [phone, req.session.userId]);
       if (tenantName !== null) await query('UPDATE tenants SET name=$1 WHERE id=$2', [tenantName, req.session.tenantId]);
       return send(res, 200, { saved: true });
     } catch (e) { return send(res, 400, { error: e.message }); }
