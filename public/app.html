@@ -259,6 +259,7 @@
 </div>
 </div>
 <div class="plan-notice" id="plan-notice"></div>
+<div id="offline-notice" style="display:none;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:10px 14px;border-radius:10px;margin-bottom:16px;font-size:13.5px">⚠️ Sem conexão com o servidor — mostrando dados salvos neste navegador (não sincronizados). Novas alterações não serão salvas até a conexão voltar.</div>
 <main>
 <section id="s-central" class="active">
 <div class="card"><h2>Central de funções</h2><p class="muted">Todos os blocos do 3D System, no mesmo visual das fotos do Cordeiro Flow. Toque num bloco para abrir a função.</p></div>
@@ -518,10 +519,20 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;',
 function fmt(n){return 'R$ '+Number(n||0).toFixed(2).replace('.',',');}
 function store(k,v){try{localStorage.setItem('pf-'+k,JSON.stringify(v));}catch(e){}}
 function load(k,d){try{const v=localStorage.getItem('pf-'+k);return v?JSON.parse(v):d;}catch(e){return d;}}
-async function api(path,method,body){try{const r=await fetch(path,{method:method||'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}catch(e){return null;}}
-async function apiList(name){const d=await api('/api/'+name);if(Array.isArray(d))return d;return load(name,[]);}
-async function apiCreate(name,body){const d=await api('/api/'+name,'POST',body);if(d&&d.id)return d;const arr=load(name,[]);const item=Object.assign({id:Date.now()},body);arr.unshift(item);store(name,arr);return item;}
-async function apiDelete(name,id){await api('/api/'+name+'/'+id,'DELETE');store(name,load(name,[]).filter(x=>String(x.id)!==String(id)));refreshAll();}
+// Token CSRF da sessão (vem de GET /api/auth/me); mutações o enviam no
+// header X-CSRF-Token. Sem ele o servidor responde 403.
+var csrfToken='';
+function csrfHeaders(){return csrfToken?{'X-CSRF-Token':csrfToken}:{};}
+async function api(path,method,body){try{const h={'Content-Type':'application/json'};if(method&&method!=='GET')Object.assign(h,csrfHeaders());const r=await fetch(path,{method:method||'GET',headers:h,body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}catch(e){return null;}}
+// Sem conexão com o servidor: NÃO salva nada como se fosse real. A lista
+// mostra o cache local (dados já existentes) com o aviso visível de que
+// estão fora de sincronia; a criação falha com alerta em vez de inventar
+// um item local que nunca chegou ao banco.
+var offlineNoticeShown=false;
+function showOfflineNotice(){if(offlineNoticeShown)return;offlineNoticeShown=true;var n=$('offline-notice');if(n)n.style.display='';}
+async function apiList(name){const d=await api('/api/'+name);if(Array.isArray(d))return d;showOfflineNotice();return load(name,[]);}
+async function apiCreate(name,body){const d=await api('/api/'+name,'POST',body);if(d&&d.id)return d;alert('Não foi possível falar com o servidor — seus dados não foram salvos. Verifique a conexão e tente novamente.');return null;}
+async function apiDelete(name,id){const d=await api('/api/'+name+'/'+id,'DELETE');if(!d){alert('Não foi possível falar com o servidor — nada foi excluído.');return;}store(name,load(name,[]).filter(x=>String(x.id)!==String(id)));refreshAll();}
 
 
 // ---------- Tema claro/escuro ----------
@@ -534,6 +545,7 @@ async function checkAuth(){
     const r=await fetch('/api/auth/me');
     if(!r.ok){ location.href='/login.html'; return false; }
     const d=await r.json();
+    csrfToken=d.csrf_token||'';
     const nameEl=$('user-name'), tenantEl=$('tenant-name'), avEl=$('user-avatar');
     if(d.user){
       if(nameEl) nameEl.textContent=d.user.name||d.user.email||'Usuário';
@@ -601,13 +613,13 @@ async function saveProfile(){
   if(st)st.textContent='Salvando…';
   try{
     if(pendingPhotoDataUrl){
-      const r=await fetch('/api/profile/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({photo:pendingPhotoDataUrl})});
+      const r=await fetch('/api/profile/photo',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},csrfHeaders()),body:JSON.stringify({photo:pendingPhotoDataUrl})});
       const dj=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error((dj&&dj.error)||('HTTP '+r.status));
       pendingPhotoDataUrl=null;
     }
     const body={name:$('pf-name').value.trim(),phone:($('pf-phone').value||'').replace(/\D/g,''),tenant_name:$('pf-workshop').value.trim()};
-    const r2=await fetch('/api/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const r2=await fetch('/api/profile',{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},csrfHeaders()),body:JSON.stringify(body)});
     const d2=await r2.json().catch(()=>({}));
     if(!r2.ok)throw new Error((d2&&d2.error)||('HTTP '+r2.status));
     await loadProfile();
@@ -620,7 +632,7 @@ async function saveProfile(){
 async function removeProfilePhoto(){
   var st=$('pf-status');
   try{
-    const r=await fetch('/api/profile/photo',{method:'DELETE'});
+    const r=await fetch('/api/profile/photo',{method:'DELETE',headers:csrfHeaders()});
     if(!r.ok)throw new Error('HTTP '+r.status);
     pendingPhotoDataUrl=null;await loadProfile();
     if(st)st.textContent='Foto removida — voltando a usar a foto do Google.';
@@ -749,7 +761,7 @@ async function refreshAll(){
   const partners=await apiList('partners');
   $('partners-list').innerHTML=partners.map(p=>'<div>'+esc(p.name)+' — '+esc(p.store||'')+'</div>').join('');
   const lessons=await apiList('lessons');
-  $('lessons-list').innerHTML=(lessons.length?lessons:[{title:'Nivelar a mesa',category:'Aula',url:''},{title:'Primeira impressão',category:'Manual',url:''}]).map(l=>'<div>'+esc(l.title)+' ('+esc(l.category||'')+') '+(l.url?'<a href="'+esc(l.url)+'" target="_blank">Abrir</a>':'')+'</div>').join('');
+  $('lessons-list').innerHTML=(lessons.length?lessons:[{title:'Nivelar a mesa',category:'Aula',url:''},{title:'Primeira impressão',category:'Manual',url:''}]).map(l=>'<div>'+esc(l.title)+' ('+esc(l.category||'')+') '+((l.url&&/^https?:\/\//i.test(l.url))?'<a href="'+esc(l.url)+'" target="_blank" rel="noopener">Abrir</a>':'')+'</div>').join('');
   const files=await api('/api/files');if(Array.isArray(files))$('files-list').innerHTML=files.map(f=>'<div>'+esc(f.original_name)+' — '+(f.size_bytes/1024).toFixed(1)+' KB <a href="/api/files/'+f.id+'">Baixar</a></div>').join('')||'<p class="muted">Nenhum arquivo no servidor.</p>';
 }
 async function finishOrder(id){await api('/api/orders/'+id,'PUT',{status:'finalizado'});const arr=load('orders',[]).map(o=>String(o.id)===String(id)?Object.assign(o,{status:'finalizado'}):o);store('orders',arr);refreshAll();}
@@ -762,7 +774,7 @@ async function addConsignment(){await apiCreate('consignments',{partner_name:$('
 async function addPartner(){await apiCreate('partners',{name:$('partner-name').value,store:$('partner-name').value,commission_pct:20});refreshAll();}
 async function addLesson(){await apiCreate('lessons',{title:$('lesson-title').value,url:$('lesson-url').value,category:'Aula'});refreshAll();}
 async function saveSettings(){const v={workshop_name:$('cfg-name').value,whatsapp:$('cfg-whats').value};await api('/api/settings','POST',v);store('settings',v);$('cfg-status').textContent='Configurações salvas.';}
-function exportCSV(){const rows=[['descricao','valor','tipo']];load('transactions',[]).forEach(f=>rows.push([f.description,f.amount,f.kind]));downloadBlob('financeiro.csv',new Blob([rows.map(r=>r.join(';')).join('\n')],{type:'text/csv'}));}
+function exportCSV(){const rows=[['descricao','valor','tipo']];load('transactions',[]).forEach(f=>rows.push([f.description,f.amount,f.kind]));downloadBlob('financeiro.csv',new Blob([rows.map(r=>r.map(c=>{const s=String(c==null?'':c);const safe=/^[ \t]*[=+\-@]/.test(s)?"'"+s:s;return '"'+safe.replace(/"/g,'""')+'"';}).join(';')).join('\n')],{type:'text/csv'}));}
 function calcPrice(){const w=Number($('calc-weight').value||0),fil=Number($('calc-fil').value||0),h=Number($('calc-hours').value||0),en=Number($('calc-energy').value||0),lab=Number($('calc-labor').value||0),mg=Number($('calc-margin').value||0);const mat=w/1000*fil,energy=h*en,cost=mat+energy+lab;const price=cost*(1+mg/100);$('calc-result').textContent='Material '+fmt(mat)+' + energia '+fmt(energy)+' + mão de obra '+fmt(lab)+' = custo '+fmt(cost)+' — preço sugerido '+fmt(price);}
 
 // ---------- ferramentas ----------
@@ -814,7 +826,7 @@ function initViewer(){if(typeof THREE==='undefined')return;const el=$('viewer');
 function showMeshInViewer(tr){if(typeof THREE==='undefined'||!viewerScene)return;if(viewerMesh){viewerScene.scene.remove(viewerMesh);}const geo=new THREE.BufferGeometry();const pos=new Float32Array(tr.flat());geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const cols=new Float32Array(tr.length*3);for(let i=0;i<tr.length;i++){cols[i*3]=0.15;cols[i*3+1]=0.4;cols[i*3+2]=0.9;}geo.setAttribute('color',new THREE.BufferAttribute(cols,3));geo.computeVertexNormals();viewerMesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true}));viewerScene.scene.add(viewerMesh);}
 async function loadStudioFile(ev){const f=ev.target.files[0];if(!f)return;const buf=await f.arrayBuffer();let tr=[];if(f.name.endsWith('.stl'))tr=parseSTLBuffer(buf);else if(f.name.endsWith('.obj'))tr=parseOBJText(new TextDecoder().decode(buf));else if(f.name.endsWith('.3mf'))tr=await parse3MFBuffer(buf);currentMesh=tr;viewerColors=tr.map((_,i)=>[37,99,235]);showMeshInViewer(tr);$('studio-info').textContent='Modelo carregado: '+f.name+' — '+tr.length+' vértices, volume '+meshVolume(tr).toFixed(2)+' cm³';
   // upload para o servidor
-  try{await fetch('/api/files',{method:'POST',headers:{'x-filename':encodeURIComponent(f.name),'x-kind':'upload'},body:buf});}catch(e){}}
+  try{await fetch('/api/files',{method:'POST',headers:Object.assign({'x-filename':encodeURIComponent(f.name),'x-kind':'upload'},csrfHeaders()),body:buf});}catch(e){}}
 document.addEventListener('change',e=>{if(e.target&&e.target.id==='studio-file')loadStudioFile(e);});
 function convertStudio(fmt){if(!currentMesh.length){alert('Carregue um modelo primeiro');return;}if(fmt==='stl')downloadSTL('modelo-convertido.stl',currentMesh);else if(fmt==='obj')downloadBlob('modelo-convertido.obj',new Blob([meshToOBJ(currentMesh)],{type:'text/plain'}));else if(fmt==='ply')downloadBlob('modelo-convertido.ply',new Blob([meshToPLY(currentMesh)],{type:'text/plain'}));else if(fmt==='3mf')downloadBlob('modelo-convertido.3mf',meshTo3MF(currentMesh));}
 function doCut(){if(!currentMesh.length){alert('Carregue um modelo primeiro');return;}const axis=$('cut-axis').value,pos=Number($('cut-pos').value||10);const parts=clipMesh(currentMesh,axis,pos);downloadSTL('modelo-parte-a.stl',parts[0]);downloadSTL('modelo-parte-b.stl',parts[1]);$('studio-info').textContent='Corte em '+axis.toUpperCase()+' = '+pos+' mm — parte A '+meshVolume(parts[0]).toFixed(2)+' cm³, parte B '+meshVolume(parts[1]).toFixed(2)+' cm³';}
