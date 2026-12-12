@@ -37,7 +37,9 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - certbot-conf:/etc/letsencrypt
       - certbot-www:/var/www/certbot
-    networks: [3dsystem]
+    # edge: rede compartilhada com o app da Multi Divulgadora
+    # (criar uma vez na VPS: docker network create edge)
+    networks: [3dsystem, edge]
   certbot:
     image: certbot/certbot
     volumes:
@@ -55,3 +57,5 @@ volumes:
   certbot-www:
 networks:
   3dsystem:
+  edge:
+    external: true
