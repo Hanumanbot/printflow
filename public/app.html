@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D System — Gestão para Impressão 3D</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/favicon-192.png">
 <script>
@@ -17,313 +17,338 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous"></script>
 <style>
-  :root{
-    --bg:#eceef0; --surface:#ffffff; --surface-2:#f4f5f6; --ink:#17191d; --ink-2:#4c525b; --ink-3:#878e99;
-    --line:#dde0e4; --accent:#e4570d; --accent-ink:#c24a08; --accent-soft:#fdeee3;
-    --teal:#0d7a66; --teal-soft:#e2f2ee; --amber:#b97e0a; --amber-soft:#fdf3da;
-    --red:#c23325; --red-soft:#fbe9e6; --blue:#2563a8; --blue-soft:#e5eef8;
-    --wa:#1faa55; --wa-soft:#e4f5ea;
-    --shadow:0 1px 2px rgba(20,22,26,.05),0 8px 24px -12px rgba(20,22,26,.12);
-    --radius:14px;
-  }
-  html[data-theme="dark"]{
-      --bg:#101214; --surface:#1a1d20; --surface-2:#22262a; --ink:#f0f1f2; --ink-2:#b9bfc7; --ink-3:#7d8590;
-      --line:#2c3138; --accent:#ff7a29; --accent-ink:#ffa06b; --accent-soft:#3a2417;
-      --teal:#3ec9ab; --teal-soft:#17332c; --amber:#e3b341; --amber-soft:#38300f;
-      --red:#f0766a; --red-soft:#3a201c; --blue:#6aa5dd; --blue-soft:#1d2c3f;
-      --wa:#3ecf74; --wa-soft:#173325;
-      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px -12px rgba(0,0,0,.55);
-  }
-  @media (prefers-color-scheme: dark){
-    html:not([data-theme]){
-      --bg:#101214; --surface:#1a1d20; --surface-2:#22262a; --ink:#f0f1f2; --ink-2:#b9bfc7; --ink-3:#7d8590;
-      --line:#2c3138; --accent:#ff7a29; --accent-ink:#ffa06b; --accent-soft:#3a2417;
-      --teal:#3ec9ab; --teal-soft:#17332c; --amber:#e3b341; --amber-soft:#38300f;
-      --red:#f0766a; --red-soft:#3a201c; --blue:#6aa5dd; --blue-soft:#1d2c3f;
-      --wa:#3ecf74; --wa-soft:#173325;
-      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px -12px rgba(0,0,0,.55);
-    }
-  }
-  *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
-  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
-  button{font:inherit;cursor:pointer}
-  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-
-  /* ---------- Shell (demo) ---------- */
-  .shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
-  .sidebar{background:var(--surface);border-right:1px solid var(--line);padding:22px 16px;display:flex;flex-direction:column;gap:26px;position:sticky;top:0;height:100vh}
-  .brand{display:flex;align-items:center;gap:11px;padding:0 6px}
-  .brand-logo{display:flex;align-items:center;background:#ffffff;border:1px solid var(--line);border-radius:12px;padding:7px 10px;text-decoration:none}
-  .brand-logo img{height:44px;width:auto;display:block;max-width:100%}
-  .plan-badge{display:inline-flex;align-items:center;font-size:12px;font-weight:800;border-radius:99px;padding:4px 11px;background:var(--teal-soft);color:var(--teal);border:1px solid var(--line);white-space:nowrap}
-  .plan-badge.paid{background:var(--accent-soft);color:var(--accent-ink)}
-  .plan-notice{display:none;background:var(--amber-soft);color:var(--amber);border:1px solid var(--line);border-radius:var(--radius);padding:13px 16px;font-size:13.5px;font-weight:600;margin:0 0 16px}
-  .plan-notice a{color:var(--accent-ink);font-weight:800}
-
-  .lock-badge{position:absolute;left:10px;top:10px;width:24px;height:24px;border-radius:50%;background:#d92d20;color:#fff;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.35);z-index:2}
-  .lock-badge svg{width:13px;height:13px;display:block}
-  .plan-badge{cursor:pointer}
-  .pay-overlay{position:fixed;inset:0;background:rgba(10,12,15,.6);display:none;align-items:center;justify-content:center;z-index:200;padding:16px}
-  .pay-overlay.open{display:flex}
-  .pay-modal{position:relative;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);max-width:540px;width:100%;max-height:90vh;overflow:auto;padding:26px 24px 22px;text-align:left}
-  .pay-modal h2{font-size:22px;font-weight:800;margin:0 0 4px;letter-spacing:-.02em}
-  .pay-modal .muted{margin:0 0 16px}
-  .pay-close{position:absolute;right:14px;top:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);border-radius:50%;width:32px;height:32px;font-size:18px;line-height:1;cursor:pointer}
-  .pay-periods{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 12px}
-  .pay-period{border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:12px 10px;cursor:pointer;text-align:center;font:inherit}
-  .pay-period b{display:block;font-size:15px}
-  .pay-period span{display:block;font-size:12px;color:var(--ink-2);margin-top:2px}
-  .pay-period .off{display:inline-block;font-size:11px;font-weight:800;color:var(--accent-ink);background:var(--accent-soft);border-radius:99px;padding:1px 7px;margin-top:6px}
-  .pay-period.sel{border-color:var(--accent);background:var(--accent-soft)}
-  .pay-total{font-weight:800;font-size:15px;margin:0 0 2px}
-  .pay-inst{font-size:13px;color:var(--ink-2);margin:0 0 16px}
-  .pay-benefits{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:7px;font-size:14px}
-  .pay-benefits li::before{content:"\2713  ";color:var(--teal);font-weight:800}
-  .pay-methods{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 16px}
-  .pay-method{border:1px solid var(--line);border-radius:12px;padding:12px}
-  .pay-method b{display:block;font-size:14px;margin-bottom:3px}
-  .pay-method span{font-size:12.5px;color:var(--ink-2)}
-  .pay-warn{background:var(--amber-soft);color:var(--amber);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;font-weight:600;margin:0 0 14px}
-  .pay-cta{width:100%}
-  .pay-msg{display:none;background:var(--red-soft);color:var(--red);border-radius:10px;padding:10px 14px;font-size:13.5px;font-weight:600;margin:12px 0 0}
-  @media (max-width:520px){.pay-periods{grid-template-columns:1fr}.pay-methods{grid-template-columns:1fr}}
-  .brand b{font-size:19px;font-weight:800;letter-spacing:-.02em;display:block;line-height:1.1}
-  .brand span{font-size:11.5px;color:var(--ink-3);font-weight:600}
-  .nav{display:flex;flex-direction:column;gap:3px}
-  .nav-label{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);padding:0 10px;margin-bottom:6px}
-  .nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:9px 10px;color:var(--ink-2);font-weight:600;font-size:14.5px;min-height:44px}
-  .nav button:hover{background:var(--surface-2);color:var(--ink)}
-  .nav button.active{background:var(--accent-soft);color:var(--accent-ink)}
-  .nav button .nic{width:19px;flex:none;text-align:center;font-size:16px}
-  .side-card{margin-top:auto;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
-  .side-card b{font-size:13.5px;display:block;margin-bottom:3px}
-  .side-card p{margin:0;font-size:12.5px;color:var(--ink-2)}
-
-  .main{min-width:0;padding:26px 30px 56px;max-width:1240px;width:100%;margin:0 auto}
-  .topbar{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
-  .topbar h1{font-size:27px;font-weight:800;letter-spacing:-.025em;margin:0;line-height:1.15}
-  .topbar p{margin:3px 0 0;color:var(--ink-2);font-size:14px}
-  .topbar .spacer{flex:1}
-  .avatar{width:42px;height:42px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none;overflow:hidden}
-  .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
-  .profile-photo-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:6px 0 4px}
-  .profile-photo{width:112px;height:112px;border-radius:50%;border:2px solid var(--line);background:var(--surface-2);flex:none;overflow:hidden}
-  .profile-photo img{width:100%;height:100%;object-fit:cover;display:block}
-  .profile-photo.initial{display:grid;place-items:center;font-size:44px;font-weight:800;color:var(--teal);background:var(--teal-soft)}
-  .profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
-  .pf-alert{display:none;background:var(--red-soft,#fdecea);color:var(--red,#b42318);border:1px solid #f5c6c2;border-radius:10px;padding:12px 14px;font-size:14px;font-weight:700;margin:0 0 16px}
-  input.phone-required{border-color:#d92d20!important;box-shadow:0 0 0 3px rgba(217,45,32,.15)}
-  @media (max-width:760px){.profile-grid{grid-template-columns:1fr}}
-  .user-chip{display:flex;align-items:center;gap:10px}
-  .user-chip .who{text-align:right;line-height:1.25}
-  .user-chip .who b{display:block;font-size:13.5px}
-  .user-chip .who span{font-size:12px;color:var(--ink-3);font-weight:600}
-  .btn-sair{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;font-weight:700;font-size:13px;padding:8px 13px;min-height:38px;cursor:pointer}
-  footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-3);font-size:12.5px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between}
-  footer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
-  footer a:hover{color:var(--accent-ink)}
-
-  /* ---------- Sections / cards ---------- */
-  main section{display:none}
-  main section.active{display:block}
-  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin:0 0 16px}
-  .card h2{margin:0 0 4px;font-size:19px;font-weight:800;letter-spacing:-.02em}
-  .card h3{margin:18px 0 6px;font-size:16px;font-weight:700;letter-spacing:-.01em}
-  .card p{margin:6px 0}
-  .muted{color:var(--ink-2);font-size:13px}
-  .ok{color:var(--teal)} .warn{color:var(--amber)}
-  label{font-size:13.5px;font-weight:700;color:var(--ink-2);display:block;margin:12px 0 4px}
-  label input[type="checkbox"]{margin-right:6px}
-  input,select,textarea{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-weight:600;width:100%;margin:4px 0}
-  input[type="checkbox"],input[type="radio"]{width:auto;min-height:0}
-  input[type="color"]{padding:2px;height:42px}
-  input[type="file"]{border-style:dashed}
-  button.primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--accent);background:var(--accent);color:#fff;font-weight:700;font-size:13.5px;padding:9px 16px;min-height:42px;margin:4px 4px 4px 0}
-  button.ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;font-size:13.5px;padding:9px 16px;min-height:42px;margin:4px 4px 4px 0}
-  table{width:100%;border-collapse:collapse;font-size:14px}
-  th{text-align:left;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);font-weight:700;padding:14px 18px 10px;border-bottom:1px solid var(--line)}
-  td{padding:13px 18px;border-bottom:1px solid var(--line);vertical-align:middle}
-  tr:last-child td{border-bottom:0}
-  /* ---------- Administração (só o dono) ---------- */
-  .admin-tabs{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
-  .admin-tabs button{border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font:inherit;font-weight:700;font-size:13.5px;border-radius:99px;padding:8px 16px;min-height:40px;cursor:pointer}
-  .admin-tabs button.sel{background:var(--accent);border-color:var(--accent);color:#fff}
-  .lead-badge{display:inline-flex;align-items:center;font-size:12px;font-weight:800;border-radius:99px;padding:3px 10px;white-space:nowrap}
-  .lead-hot{background:#fdeceb;color:#b42318}
-  .lead-warm{background:#fef3c7;color:#92400e}
-  .lead-cold{background:var(--surface-2);color:var(--ink-3)}
-  .table-wrap{overflow-x:auto}
-  .plan-tag{display:inline-flex;align-items:center;font-size:12px;font-weight:800;border-radius:99px;padding:3px 10px;background:var(--teal-soft);color:var(--teal);white-space:nowrap}
-  .plan-tag.paid{background:var(--accent-soft);color:var(--accent-ink)}
-  #viewer{width:100%;height:320px;background:#191c1f;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-  canvas.qr{background:#fff;padding:8px;border-radius:8px}
-
-  /* ---------- KPI (demo) ---------- */
-  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0}
-  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px}
-  .kpi b{font-size:29px;font-weight:800;letter-spacing:-.03em;display:block;margin:7px 0 2px;font-variant-numeric:tabular-nums}
-  .kpi span{font-size:12.5px;font-weight:700;color:var(--ink-3);letter-spacing:.05em;text-transform:uppercase}
-
-  /* ---------- Imprimindo agora: gradiente CSS no lugar da foto do demo ---------- */
-  .now-printing{overflow:hidden;padding:0}
-  .np-visual{height:150px;background:linear-gradient(120deg,#e4570d 0%,#b34700 35%,#0d7a66 75%,#123a33 100%)}
-  .np-body{padding:16px 18px 18px}
-  .np-body b{font-size:15px}
-
-  /* ---------- Central de funções (demo: grupos escuros coloridos) ---------- */
-  .group{border-radius:18px;padding:18px;margin-bottom:18px;border:1px solid var(--line)}
-  .group h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 14px;font-weight:900}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .block{background:#0f1216;color:#f2f3f5;border:1px solid #262b33;border-radius:14px;padding:18px 12px 14px;text-align:center;position:relative;min-height:118px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer}
-  .block:hover{border-color:#3a414d}
-  .block .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:24px;color:#fff;font-weight:900;background:rgba(255,255,255,.12)}
-  .block b{font-size:14.5px;line-height:1.25}
-  .block small{color:#9aa1ab}
-  .help{position:absolute;right:10px;top:10px;width:22px;height:22px;border-radius:50%;border:1.5px solid #3b82f6;color:#7db4ff;display:grid;place-items:center;font-size:12px;font-weight:800}
-  .g-pedidos{background:linear-gradient(180deg,#12263f,#0e1a2b)} .g-pedidos h2{color:#6ab0ff}
-  .g-gestao{background:linear-gradient(180deg,#0d2f24,#0a211a)} .g-gestao h2{color:#3ec9ab}
-  .g-ensino{background:linear-gradient(180deg,#3a2a08,#241b05)} .g-ensino h2{color:#f5b81e}
-  .g-ferramentas{background:linear-gradient(180deg,#2b1536,#1c0f26)} .g-ferramentas h2{color:#d78bff}
-  .g-gerador{background:linear-gradient(180deg,#0a2e33,#082126)} .g-gerador h2{color:#4dd0e1}
-  .g-3d{background:linear-gradient(180deg,#3a1218,#220a0f)} .g-3d h2{color:#ff7a8a}
-  .g-config{background:linear-gradient(180deg,#23272e,#16181c)} .g-config h2{color:#c8cdd4}
-
-  /* ---------- Responsive (demo) ---------- */
-  @media (max-width:1020px){
-    .kpis{grid-template-columns:repeat(2,1fr)}
-  }
-  @media (max-width:760px){
-    .shell{grid-template-columns:1fr}
-    .sidebar{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:16px 14px 14px;gap:14px}
-    .side-card{display:none}
-    .nav{flex-direction:row;flex-wrap:wrap;gap:6px}
-    .nav-label{width:100%}
-    .nav button{width:auto;padding:8px 13px;min-height:44px}
-    .main{padding:20px 15px 44px}
-    .topbar h1{font-size:23px}
-    .kpis{grid-template-columns:repeat(2,1fr)}
-    .kpi b{font-size:24px}
-    .grid{grid-template-columns:1fr 1fr}
-    .block{min-height:108px;padding:14px 8px}
-    .block b{font-size:13px}
-    .np-visual{height:120px}
-  }
-  @media (prefers-reduced-motion: reduce){
-    html{scroll-behavior:auto}
-    *{transition:none!important;animation:none!important}
-  }
-
-  /* ===== Identidade da nova home (2026-12-12): tokens e pele ===== */
+  /* ===== 3D System — design system da nova home (rodada 2, 2026-12-12) ===== */
   :root{
     --ink-home:#16161D; --cream:#FFF7EC; --orange:#FF5A1F; --lime:#D4F75A;
     --peach:#FFC2A8; --rust:#B83A0B; --grey-home:#3B3B46; --card-home:#26262F;
-    --bg:var(--cream); --surface:#ffffff; --surface-2:#FFF1DE;
-    --ink:#16161D; --ink-2:#3B3B46; --ink-3:#55555F; --line:#E8D9C4;
+    --bg:var(--cream); --surface:#ffffff; --surface-2:#FFF3E2; --field:#FFFDF8;
+    --ink:#16161D; --ink-2:#3B3B46; --ink-3:#55555F;
+    --line:#E7D6BE; --border:#16161D; --hard:#16161D;
     --accent:var(--orange); --accent-ink:var(--rust); --accent-soft:#FFE3D6;
     --teal:#4C7A06; --teal-soft:#EFF9D2; --amber:#8A5A00; --amber-soft:#FFF0D2;
     --red:#B42318; --red-soft:#FDECEA; --blue:#1D4E89; --blue-soft:#E3EDF9;
     --wa:#128C4B; --wa-soft:#E2F5E9;
-    --shadow:0 1px 2px rgba(22,22,29,.05),0 10px 28px -14px rgba(22,22,29,.18);
-    --radius:20px;
+    --radius:24px;
   }
   html[data-theme="dark"]{
-    --bg:#16161D; --surface:#26262F; --surface-2:#1D1D26;
-    --ink:#FFF7EC; --ink-2:#C9C9D3; --ink-3:#A9A9B5; --line:#3B3B46;
-    --accent:#FF5A1F; --accent-ink:#FFC2A8; --accent-soft:#4A2413;
-    --teal:#D4F75A; --teal-soft:#2C3A12; --amber:#FFC46B; --amber-soft:#3D2E0D;
+    --bg:#16161D; --surface:#26262F; --surface-2:#1D1D26; --field:#1D1D26;
+    --ink:#FFF7EC; --ink-2:#C9C9D3; --ink-3:#A9A9B5;
+    --line:#3B3B46; --border:#454552; --hard:#000000;
+    --accent-ink:var(--peach); --accent-soft:#4A2413;
+    --teal:var(--lime); --teal-soft:#2C3A12; --amber:#FFC46B; --amber-soft:#3D2E0D;
     --red:#FF9D94; --red-soft:#40201C; --blue:#9CC4F2; --blue-soft:#1D2C3F;
     --wa:#5FD68B; --wa-soft:#173325;
-    --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 30px -14px rgba(0,0,0,.6);
   }
   @media (prefers-color-scheme: dark){
     html:not([data-theme]){
-      --bg:#16161D; --surface:#26262F; --surface-2:#1D1D26;
-      --ink:#FFF7EC; --ink-2:#C9C9D3; --ink-3:#A9A9B5; --line:#3B3B46;
-      --accent:#FF5A1F; --accent-ink:#FFC2A8; --accent-soft:#4A2413;
-      --teal:#D4F75A; --teal-soft:#2C3A12; --amber:#FFC46B; --amber-soft:#3D2E0D;
+      --bg:#16161D; --surface:#26262F; --surface-2:#1D1D26; --field:#1D1D26;
+      --ink:#FFF7EC; --ink-2:#C9C9D3; --ink-3:#A9A9B5;
+      --line:#3B3B46; --border:#454552; --hard:#000000;
+      --accent-ink:var(--peach); --accent-soft:#4A2413;
+      --teal:var(--lime); --teal-soft:#2C3A12; --amber:#FFC46B; --amber-soft:#3D2E0D;
       --red:#FF9D94; --red-soft:#40201C; --blue:#9CC4F2; --blue-soft:#1D2C3F;
       --wa:#5FD68B; --wa-soft:#173325;
-      --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 30px -14px rgba(0,0,0,.6);
     }
   }
-  body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;background:var(--bg);
+    background-image:radial-gradient(rgba(184,58,11,.10) 1.2px,transparent 1.3px);background-size:22px 22px}
+  html[data-theme="dark"] body{background-image:radial-gradient(rgba(255,194,168,.07) 1.2px,transparent 1.3px)}
+  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.5rem}
+  button{font:inherit;cursor:pointer}
   .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-  h1,h2,h3,.brand b,.brand-word,.kpi b,.pay-modal h2,.group h2,.block b{
+  h1,h2,h3,.brand-word,.kpi b,.block b,.pay-modal h2{
     font-family:'Bricolage Grotesque',Inter,system-ui,sans-serif;letter-spacing:-.02em}
-  .topbar h1{font-size:30px;font-weight:800}
-  .card h2{font-size:21px;font-weight:800}
-  /* Sidebar escura, como o painel da home */
-  .sidebar{background:#16161D;color:#FFF7EC;border-right:0;gap:24px}
-  .brand-logo{background:transparent;border:0;padding:2px 4px;gap:10px;color:#FFF7EC}
-  .brand-word{font-weight:800;font-size:25px;line-height:1;color:#FFF7EC}
-  .nav-label{color:#A9A9B5}
-  .nav button{color:#C9C9D3;border-radius:999px;padding:10px 14px}
+  :focus-visible{outline:3px solid var(--rust);outline-offset:2px;border-radius:6px}
+  html[data-theme="dark"] :focus-visible{outline-color:var(--peach)}
+  .kicker{display:block;font-weight:800;color:var(--accent-ink);text-transform:uppercase;
+    letter-spacing:.09em;font-size:12.5px;margin:0 0 6px}
+  .sticker{display:inline-block;background:var(--lime);color:#16161D;font-weight:800;font-size:12.5px;
+    letter-spacing:.06em;text-transform:uppercase;padding:7px 14px;border-radius:999px;
+    border:2px solid #16161D;transform:rotate(-2deg)}
+
+  /* ---------- Shell ---------- */
+  .shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh}
+  .sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;padding:26px 18px 20px;
+    display:flex;flex-direction:column;gap:8px;color:#FFF7EC;
+    background:radial-gradient(420px 240px at 20% -40px,rgba(255,90,31,.35),transparent 65%),#16161D}
+  .brand{padding:2px 6px 18px}
+  .brand-logo{display:flex;align-items:center;gap:12px;text-decoration:none;color:#FFF7EC}
+  .brand-logo svg{background:var(--cream);border:2px solid #000;border-radius:14px;padding:5px;
+    box-shadow:3px 3px 0 var(--orange);flex:none}
+  .brand-word{font-weight:800;font-size:27px;line-height:1}
+  .brand-tag{display:block;font-family:Inter,sans-serif;font-size:11.5px;font-weight:700;
+    letter-spacing:.08em;text-transform:uppercase;color:#A9A9B5;margin-top:4px}
+  .nav{display:flex;flex-direction:column;gap:4px}
+  .nav-label{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;
+    color:#8E8E9C;padding:16px 12px 6px}
+  .nav-label:first-child{padding-top:2px}
+  .nav button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;
+    border:2px solid transparent;border-radius:14px;padding:9px 12px;color:#C9C9D3;
+    font-weight:600;font-size:14.5px;min-height:46px;transition:background .15s,color .15s,transform .15s}
+  .nav button .nic{width:34px;height:34px;flex:none;display:grid;place-items:center;
+    border-radius:11px;background:#26262F;color:#FFC2A8;transition:background .15s,color .15s}
+  .nav button .nic svg{width:19px;height:19px}
   .nav button:hover{background:#26262F;color:#FFF7EC}
-  .nav button.active{background:#FF5A1F;color:#16161D;font-weight:800}
-  .side-card{background:#26262F;border:1px solid #3B3B46;border-radius:18px;color:#FFF7EC}
-  .side-card p{color:#C9C9D3}
-  .plan-badge{background:#D4F75A;color:#16161D;border:0;font-weight:800}
-  .plan-badge.paid{background:#FF5A1F;color:#16161D}
-  /* Cartões e KPIs */
-  .card{border-radius:24px;padding:24px}
-  .kpi{border-radius:24px;padding:20px 22px}
-  .kpi b{font-size:32px;font-weight:800}
-  .kpi span{color:var(--accent-ink)}
-  /* Botões no espírito da home: pílula, borda ink, sombra dura */
-  button.primary{background:var(--orange);border:2px solid #16161D;color:#16161D;
-    border-radius:999px;font-weight:800;padding:10px 20px;box-shadow:3px 3px 0 #16161D;
+  .nav button.active{background:var(--orange);border-color:#000;color:#16161D;font-weight:800;
+    box-shadow:3px 3px 0 #000}
+  .nav button.active .nic{background:#16161D;color:var(--lime)}
+  .side-card{margin-top:auto;background:#26262F;border:2px solid #3B3B46;border-radius:18px;padding:16px}
+  .side-card b{font-size:14px;display:block;margin-bottom:4px;color:#FFF7EC}
+  .side-card p{margin:0;font-size:12.5px;color:#C9C9D3;line-height:1.5}
+
+  .main{min-width:0;width:100%;max-width:1240px;margin:0 auto;padding:26px 32px 56px}
+  .topbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:24px;
+    background:var(--surface);border:2px solid var(--border);border-radius:20px;
+    box-shadow:5px 5px 0 var(--hard);padding:16px 20px}
+  .topbar h1{font-size:28px;font-weight:800;margin:0;line-height:1.05}
+  .topbar p{margin:2px 0 0;color:var(--ink-2);font-size:13.5px;font-weight:600}
+  .topbar .spacer{flex:1}
+  .user-chip{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .user-chip .who{text-align:right;line-height:1.25}
+  .user-chip .who b{display:block;font-size:14px}
+  .user-chip .who span{font-size:12px;color:var(--ink-3);font-weight:600}
+  .avatar{width:44px;height:44px;border-radius:14px;background:var(--orange);color:#16161D;
+    border:2px solid var(--border);display:grid;place-items:center;font-weight:800;font-size:16px;
+    flex:none;overflow:hidden}
+  .avatar img{width:100%;height:100%;object-fit:cover;display:block}
+  .plan-badge{display:inline-flex;align-items:center;font-size:12.5px;font-weight:800;border-radius:999px;
+    padding:6px 13px;background:var(--lime);color:#16161D;border:2px solid #16161D;white-space:nowrap;cursor:pointer}
+  .plan-badge.paid{background:var(--orange)}
+  .btn-sair{border:2px solid var(--border);background:var(--surface);color:var(--ink);border-radius:999px;
+    font-weight:700;font-size:13px;padding:8px 15px;min-height:40px;cursor:pointer;text-decoration:none;
+    display:inline-flex;align-items:center;transition:transform .15s,box-shadow .15s}
+  .btn-sair:hover{box-shadow:3px 3px 0 var(--hard);transform:translate(-1px,-1px)}
+  #upgrade-link{background:var(--orange);color:#16161D;border-color:#16161D;font-weight:800}
+  #theme-toggle{width:42px;padding:8px 0;justify-content:center;font-size:16px}
+  .plan-notice{display:none;background:var(--amber-soft);color:var(--amber);border:2px solid var(--border);
+    border-radius:16px;padding:13px 16px;font-size:13.5px;font-weight:700;margin:0 0 16px}
+  .plan-notice a{color:var(--accent-ink);font-weight:800}
+  #offline-notice{border:2px solid var(--border)!important;border-radius:16px!important;
+    box-shadow:4px 4px 0 var(--hard);font-weight:600}
+  footer{margin-top:44px;padding-top:18px;border-top:2px solid var(--line);color:var(--ink-3);
+    font-size:12.5px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between}
+  footer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+  footer a:hover{color:var(--accent-ink)}
+
+  /* ---------- Seções e cartões ---------- */
+  main section{display:none}
+  main section.active{display:block;animation:rise .25s ease}
+  @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .card{background:var(--surface);border:2px solid var(--border);border-radius:var(--radius);
+    box-shadow:5px 5px 0 var(--hard);padding:26px;margin:0 0 20px}
+  .card h2{margin:0 0 6px;font-size:25px;font-weight:800;line-height:1.1}
+  .card h3{margin:24px 0 8px;font-size:18px;font-weight:800}
+  .card p{margin:6px 0}
+  .muted{color:var(--ink-2);font-size:13.5px}
+  .ok{color:var(--teal);font-weight:700} .warn{color:var(--amber);font-weight:700}
+  .hero-card{background:radial-gradient(520px 260px at 85% -60px,rgba(255,90,31,.45),transparent 65%),#16161D;
+    color:#FFF7EC;border-color:#000;box-shadow:7px 7px 0 var(--orange);padding:30px}
+  .hero-card h2{font-size:clamp(30px,4vw,42px);margin:14px 0 8px}
+  .hero-card p{color:#C9C9D3;font-size:16px;max-width:620px;margin:0}
+
+  /* ---------- Formulários e botões ---------- */
+  label{font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--ink-2);display:block;margin:16px 0 5px}
+  label input[type="checkbox"]{margin-right:6px}
+  input,select,textarea{background:var(--field);color:var(--ink);border:2px solid var(--border);
+    border-radius:14px;padding:11px 14px;font:inherit;font-weight:600;width:100%;max-width:620px;margin:2px 0}
+  input[type="checkbox"],input[type="radio"]{width:auto;min-height:0}
+  input[type="color"]{padding:3px;height:46px;max-width:120px}
+  input[type="file"]{border-style:dashed}
+  input:focus,select:focus,textarea:focus{outline:3px solid rgba(255,90,31,.4);border-color:var(--orange)}
+  button.primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;
+    border:2px solid #16161D;background:var(--orange);color:#16161D;font-weight:800;font-size:14px;
+    padding:11px 22px;min-height:46px;margin:14px 6px 4px 0;box-shadow:3px 3px 0 #16161D;
     transition:transform .15s,box-shadow .15s}
   button.primary:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 #16161D}
-  button.ghost{border:2px solid var(--ink);border-radius:999px;font-weight:700;padding:10px 18px;background:transparent}
-  button.ghost:hover{background:var(--surface-2)}
-  .btn-sair{border:2px solid var(--ink);border-radius:999px;background:transparent}
-  .admin-tabs button{border:2px solid var(--line);font-weight:700}
-  .admin-tabs button.sel{background:var(--orange);border-color:#16161D;color:#16161D;font-weight:800}
-  /* Inputs */
-  input,select,textarea{border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;background:var(--surface)}
-  input:focus,select:focus,textarea:focus{outline:3px solid rgba(255,90,31,.35);border-color:var(--orange)}
-  :focus-visible{outline:3px solid var(--rust);outline-offset:2px}
-  html[data-theme="dark"] :focus-visible{outline-color:var(--peach)}
-  /* Tabelas e badges */
-  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-  th{color:var(--ink-3)}
+  button.primary:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #16161D}
+  button.ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;
+    border:2px solid var(--border);background:transparent;color:var(--ink);font-weight:700;font-size:13.5px;
+    padding:10px 18px;min-height:44px;margin:14px 6px 4px 0;transition:background .15s,transform .15s,box-shadow .15s}
+  button.ghost:hover{background:var(--surface-2);box-shadow:3px 3px 0 var(--hard);transform:translate(-1px,-1px)}
+
+  /* ---------- Listas dinâmicas (linhas-cartão) ---------- */
+  #recent-orders>div,#orders-open>div,#orders-done>div,#inventory-list>div,#finance-list>div,
+  #quotes-list>div,#clients-list>div,#consignments-list>div,#partners-list>div,#lessons-list>div,
+  #files-list>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;
+    background:var(--surface-2);border:1.5px solid var(--line);border-radius:16px;
+    padding:13px 16px;margin:8px 0;font-weight:600}
+  #recent-orders button,#orders-open button,#orders-done button,#inventory-list button,
+  #finance-list button,#quotes-list button,#clients-list button,#consignments-list button,
+  #partners-list button,#lessons-list button,#files-list button{margin:0;min-height:38px;padding:7px 14px;font-size:12.5px}
+  #vitrine-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:14px}
+  #vitrine-list .card{margin:0;padding:18px;box-shadow:4px 4px 0 var(--hard);font-weight:700}
+  #tool-panel,#gen-panel{margin-top:10px}
+  #tool-panel .card,#gen-panel .card{box-shadow:4px 4px 0 var(--hard)}
+
+  /* ---------- Tabelas e badges ---------- */
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:2px solid var(--border);
+    border-radius:18px;margin-top:12px}
+  table{width:100%;border-collapse:collapse;font-size:14px;background:var(--surface)}
+  th{text-align:left;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;
+    background:#16161D;color:#FFF7EC;font-weight:800;padding:13px 16px;white-space:nowrap}
+  td{padding:13px 16px;border-bottom:1.5px solid var(--line);vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
   tbody tr:hover{background:var(--surface-2)}
-  .lead-badge,.plan-tag{border-radius:999px}
+  .lead-badge,.plan-tag{display:inline-flex;align-items:center;font-size:12px;font-weight:800;
+    border-radius:999px;padding:4px 11px;white-space:nowrap;border:1.5px solid #16161D}
+  .lead-hot{background:var(--peach);color:#7A2405}
+  .lead-warm{background:#FFE9A8;color:#6B4A00}
+  .lead-cold{background:var(--surface-2);color:var(--ink-2)}
   .plan-tag{background:var(--lime);color:#16161D}
   .plan-tag.paid{background:var(--orange);color:#16161D}
-  /* Central de funções: blocos escuros da home */
-  .group{border-radius:24px;border:0;padding:20px}
-  .group h2{font-size:14px}
-  .block{background:#26262F;border:1px solid #3B3B46;border-radius:18px;color:#FFF7EC;
-    transition:transform .15s,border-color .15s}
-  .block:hover{border-color:#FF5A1F;transform:translateY(-2px)}
-  .block small{color:#A9A9B5}
-  .block .ic{background:rgba(255,90,31,.16);color:#FFC2A8}
-  .g-pedidos,.g-gestao,.g-ensino,.g-ferramentas,.g-gerador,.g-3d,.g-config{background:#16161D}
-  .g-pedidos h2,.g-gestao h2,.g-ensino h2,.g-ferramentas h2,.g-gerador h2,.g-3d h2,.g-config h2{color:#FF5A1F}
-  .help{border-color:#FFC2A8;color:#FFC2A8}
-  /* Imprimindo agora */
-  .np-visual{background:linear-gradient(120deg,#FF5A1F 0%,#B83A0B 45%,#16161D 100%)}
-  /* Modal de pagamento */
-  .pay-modal{border:2px solid #16161D;border-radius:28px;box-shadow:8px 8px 0 #FF5A1F}
-  .pay-period{border-radius:16px}
-  .pay-period.sel{border-color:var(--orange);background:var(--accent-soft)}
-  .avatar{background:var(--orange);color:#16161D}
-  .profile-photo.initial{color:var(--rust);background:var(--accent-soft)}
-  #viewer{background:#16161D;border-radius:20px}
-  @media (max-width:760px){
-    .sidebar{padding:16px 14px}
-    .brand-word{font-size:22px}
-    .nav button{border:1px solid #3B3B46}
-    .nav button.active{border-color:#FF5A1F}
+  .admin-tabs{display:flex;gap:8px;margin:14px 0 6px;flex-wrap:wrap}
+  .admin-tabs button{border:2px solid var(--border);background:transparent;color:var(--ink-2);
+    font:inherit;font-weight:700;font-size:13.5px;border-radius:999px;padding:9px 18px;min-height:42px;cursor:pointer}
+  .admin-tabs button.sel{background:var(--orange);border-color:#16161D;color:#16161D;font-weight:800;
+    box-shadow:3px 3px 0 #16161D}
+  #viewer{width:100%;height:340px;background:#16161D;border:2px solid var(--border);
+    border-radius:20px;overflow:hidden;margin:12px 0}
+  canvas.qr{background:#fff;padding:8px;border-radius:12px;border:2px solid var(--border)}
+
+  /* ---------- Dashboard: KPIs e imprimindo agora ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:18px 0 20px}
+  .kpi{display:flex;flex-direction:column;background:var(--surface-2);border:2px solid var(--border);
+    border-radius:20px;box-shadow:4px 4px 0 var(--hard);padding:18px 20px;position:relative;overflow:hidden}
+  .kpi::before{content:"";position:absolute;inset:0 auto 0 0;width:8px;background:var(--orange)}
+  .kpi:nth-child(2)::before{background:var(--lime)}
+  .kpi:nth-child(3)::before{background:var(--peach)}
+  .kpi:nth-child(4)::before{background:var(--rust)}
+  .kpi span{order:-1;font-size:12px;font-weight:800;color:var(--accent-ink);
+    letter-spacing:.08em;text-transform:uppercase}
+  .kpi b{font-size:36px;font-weight:800;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums}
+  .now-printing{overflow:hidden;padding:0;background:#16161D;color:#FFF7EC;border-color:#000;
+    box-shadow:6px 6px 0 var(--orange)}
+  .np-visual{height:130px;background:
+    repeating-linear-gradient(115deg,rgba(255,247,236,.14) 0 10px,transparent 10px 22px),
+    linear-gradient(120deg,#FF5A1F 0%,#B83A0B 48%,#16161D 100%)}
+  .np-body{padding:18px 22px 20px}
+  .np-body b{font-family:'Bricolage Grotesque',sans-serif;font-size:19px}
+  .np-body .muted{color:#C9C9D3}
+
+  /* ---------- Central de funções ---------- */
+  .group{background:var(--surface);border:2px solid var(--border);border-radius:26px;
+    box-shadow:5px 5px 0 var(--hard);padding:22px;margin:0 0 20px}
+  .group h2{display:inline-block;font-size:15px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+    background:#16161D;color:#FFF7EC;border-radius:999px;padding:7px 16px;margin:0 0 18px;
+    transform:rotate(-1deg)}
+  .g-pedidos h2{background:var(--orange);color:#16161D}
+  .g-gestao h2{background:var(--lime);color:#16161D}
+  .g-ensino h2{background:var(--peach);color:#16161D}
+  .g-ferramentas h2{background:#16161D;color:var(--lime)}
+  .g-gerador h2{background:var(--rust);color:#FFF7EC}
+  .g-3d h2{background:#16161D;color:var(--orange)}
+  .g-config h2{background:var(--cream);color:#16161D;border:2px solid #16161D}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:14px}
+  .block{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:12px;
+    background:var(--surface-2);border:2px solid var(--border);border-radius:20px;
+    padding:18px 16px 16px;min-height:128px;cursor:pointer;text-align:left;
+    transition:transform .15s,box-shadow .15s}
+  .block:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--orange)}
+  .block .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;
+    background:var(--orange);color:#16161D;border:2px solid #16161D}
+  .block .ic svg{width:26px;height:26px}
+  .g-gestao .ic{background:var(--lime)} .g-ensino .ic{background:var(--peach)}
+  .g-ferramentas .ic{background:#16161D;color:var(--lime)}
+  .g-gerador .ic{background:var(--rust);color:#FFF7EC}
+  .g-3d .ic{background:var(--cream)} .g-config .ic{background:#C9C9D3}
+  .block b{font-size:16.5px;font-weight:800;line-height:1.2}
+  .block small{color:var(--ink-2)}
+  .help{position:absolute;right:12px;top:12px;width:22px;height:22px;border-radius:50%;
+    border:2px solid var(--line);color:var(--ink-3);display:grid;place-items:center;
+    font-size:12px;font-weight:800;background:var(--surface)}
+  .lock-badge{position:absolute;left:12px;top:12px;width:26px;height:26px;border-radius:9px;
+    background:var(--lime);color:#16161D;border:2px solid #16161D;display:grid;place-items:center;z-index:2}
+  .lock-badge svg{width:14px;height:14px;display:block}
+  .block:has(.lock-badge){padding-top:46px}
+
+  /* ---------- Perfil ---------- */
+  .profile-photo-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:14px 0 6px}
+  .profile-photo{width:112px;height:112px;border-radius:28px;border:2px solid var(--border);
+    box-shadow:4px 4px 0 var(--hard);background:var(--surface-2);flex:none;overflow:hidden}
+  .profile-photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .profile-photo.initial{display:grid;place-items:center;font-size:44px;font-weight:800;
+    color:var(--rust);background:var(--accent-soft)}
+  .profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+  .pf-alert{display:none;background:var(--red-soft);color:var(--red);border:2px solid var(--border);
+    border-radius:16px;padding:12px 14px;font-size:14px;font-weight:700;margin:0 0 16px}
+  input.phone-required{border-color:#d92d20!important;box-shadow:0 0 0 3px rgba(217,45,32,.18)}
+
+  /* ---------- Modal de pagamento ---------- */
+  .pay-overlay{position:fixed;inset:0;background:rgba(22,22,29,.68);display:none;align-items:center;
+    justify-content:center;z-index:200;padding:16px}
+  .pay-overlay.open{display:flex}
+  .pay-modal{position:relative;background:var(--surface);color:var(--ink);border:2px solid #16161D;
+    border-radius:28px;box-shadow:8px 8px 0 var(--orange);max-width:560px;width:100%;
+    max-height:90vh;overflow:auto;padding:28px 26px 24px;text-align:left}
+  .pay-modal h2{font-size:27px;font-weight:800;margin:0 0 6px}
+  .pay-modal .muted{margin:0 0 18px}
+  .pay-close{position:absolute;right:16px;top:14px;border:2px solid var(--border);background:var(--surface-2);
+    color:var(--ink);border-radius:50%;width:36px;height:36px;font-size:18px;line-height:1;cursor:pointer}
+  .pay-periods{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
+  .pay-period{border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:18px;
+    padding:14px 10px;cursor:pointer;text-align:center;font:inherit;transition:border-color .15s,background .15s}
+  .pay-period b{display:block;font-size:15px}
+  .pay-period span{display:block;font-size:12px;color:var(--ink-2);margin-top:2px}
+  .pay-period .off{display:inline-block;font-size:11px;font-weight:800;color:#16161D;background:var(--lime);
+    border-radius:99px;padding:2px 8px;margin-top:6px}
+  .pay-period.sel{border-color:#16161D;background:var(--accent-soft);box-shadow:3px 3px 0 var(--hard)}
+  .pay-total{font-weight:800;font-size:16px;margin:0 0 2px}
+  .pay-inst{font-size:13px;color:var(--ink-2);margin:0 0 16px}
+  .pay-benefits{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px;font-size:14px;font-weight:600}
+  .pay-benefits li::before{content:"¹3  ";color:var(--teal);font-weight:800}
+  .pay-methods{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 16px}
+  .pay-method{border:2px solid var(--line);border-radius:18px;padding:14px;background:var(--surface-2)}
+  .pay-method b{display:block;font-size:14px;margin-bottom:3px}
+  .pay-method span{font-size:12.5px;color:var(--ink-2)}
+  .pay-warn{background:var(--amber-soft);color:var(--amber);border:2px solid var(--border);
+    border-radius:16px;padding:12px 14px;font-size:13px;font-weight:700;margin:0 0 14px}
+  .pay-cta{width:100%;margin-left:0;margin-right:0}
+  .pay-msg{display:none;background:var(--red-soft);color:var(--red);border-radius:14px;
+    padding:11px 14px;font-size:13.5px;font-weight:700;margin:12px 0 0}
+
+  /* ---------- Responsivo ---------- */
+  @media (max-width:1080px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:820px){
+    .shell{grid-template-columns:1fr}
+    .sidebar{position:static;height:auto;padding:18px 16px 14px;gap:4px}
+    .brand{padding-bottom:10px}
+    .brand-word{font-size:24px}
+    .side-card{display:none}
+    .nav{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;padding:4px 2px 10px;
+      scrollbar-width:none;-webkit-overflow-scrolling:touch}
+    .nav::-webkit-scrollbar{display:none}
+    .nav-label{display:none}
+    .nav button{width:auto;flex:none;border-color:#3B3B46;padding:7px 14px 7px 8px;min-height:48px}
+    .nav button .nic{width:30px;height:30px;border-radius:9px}
+    .main{padding:18px 14px 44px}
+    .topbar{padding:14px 16px}
+    .topbar h1{font-size:24px}
+    .user-chip .who{text-align:left}
     .card{padding:20px 16px;border-radius:20px}
-    .topbar h1{font-size:25px}
+    .hero-card{padding:24px 18px}
+    .group{padding:18px 14px;border-radius:22px}
+    .profile-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:520px){
+    .pay-periods{grid-template-columns:1fr}.pay-methods{grid-template-columns:1fr}
+    .kpis{grid-template-columns:1fr 1fr;gap:12px}
+    .kpi{padding:14px 14px 14px 18px}.kpi b{font-size:27px}
+    .grid{grid-template-columns:1fr 1fr;gap:10px}
+    .block{min-height:112px;padding:14px 12px}
+    .block:has(.lock-badge){padding-top:44px}
+    .block .ic{width:44px;height:44px;border-radius:13px}
+    .block b{font-size:14.5px}
+    .np-visual{height:96px}
+    input,select,textarea{max-width:none}
   }
   @media (prefers-reduced-motion:reduce){
-    button.primary,.block{transition:none}
-    button.primary:hover,.block:hover{transform:none}
+    html{scroll-behavior:auto}
+    *,*::before,*::after{transition:none!important;animation:none!important}
+    .block:hover,button.primary:hover,button.ghost:hover,.btn-sair:hover{transform:none}
   }
 </style>
 </head>
@@ -331,27 +356,30 @@
 <div class="shell">
 <aside class="sidebar">
 <div class="brand">
-<a class="brand-logo" href="/" aria-label="3D System — página inicial"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#FF5A1F" stroke-width="2" stroke-linejoin="round"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg><span class="brand-word">3D System</span></a>
+<a class="brand-logo" href="/" aria-label="3D System — página inicial"><svg aria-hidden="true" width="40" height="40" viewBox="0 0 64 64"><g stroke="#16161D" stroke-width="3.5" stroke-linejoin="round"><polygon points="32,5 57,19 32,33 7,19" fill="#FFC2A8"/><polygon points="7,19 32,33 32,59 7,45" fill="#FF5A1F"/><polygon points="57,19 57,45 32,59 32,33" fill="#D6450F"/></g></svg><span><span class="brand-word">3D System</span><span class="brand-tag">Gestão para impressão 3D</span></span></a>
 </div>
 <nav class="nav" id="nav" aria-label="Telas do 3D System">
 <div class="nav-label">Menu</div>
-<button data-s="central" class="active"><span class="nic">🏠</span>Central de funções</button>
-<button data-s="dashboard"><span class="nic">📊</span>Dashboard</button>
-<button data-s="pedidos"><span class="nic">📦</span>Pedidos</button>
-<button data-s="estoque"><span class="nic">🧵</span>Estoque</button>
-<button data-s="financeiro"><span class="nic">💰</span>Financeiro</button>
-<button data-s="orcamentos"><span class="nic">📄</span>Orçamentos</button>
-<button data-s="vitrine"><span class="nic">🏪</span>Vitrine</button>
-<button data-s="consignados"><span class="nic">🤝</span>Consignados</button>
-<button data-s="clientes"><span class="nic">👥</span>Clientes</button>
-<button data-s="ensino"><span class="nic">🎓</span>Ensino</button>
-<button data-s="ferramentas"><span class="nic">🧰</span>Ferramentas</button>
-<button data-s="geradores"><span class="nic">🏺</span>Geradores</button>
-<button data-s="studio"><span class="nic">🧊</span>Studio 3D</button>
-<button data-s="calc"><span class="nic">🧮</span>Calculadora 3D</button>
-<button data-s="config"><span class="nic">⚙️</span>Configurações</button>
-<button data-s="perfil"><span class="nic">👤</span>Meu perfil</button>
-<button data-s="admin" id="nav-admin" style="display:none"><span class="nic">👥</span>Assinantes</button>
+<button data-s="central" class="active"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg></span>Central de funções</button>
+<button data-s="dashboard"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span>Dashboard</button>
+<div class="nav-label">Gestão</div>
+<button data-s="pedidos"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>Pedidos</button>
+<button data-s="estoque"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></span>Estoque</button>
+<button data-s="financeiro"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v12M15.5 8.6c-.7-.9-2-1.3-3.5-1.3-1.9 0-3.4 1-3.4 2.5 0 3.8 6.8 2.2 6.8 5 0 1.5-1.5 2.6-3.4 2.6-1.5 0-2.8-.5-3.5-1.4"/></svg></span>Financeiro</button>
+<button data-s="orcamentos"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M9 13h6M9 17h6"/></svg></span>Orçamentos</button>
+<button data-s="vitrine"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v11h16V10"/><path d="M3 6l1.5-3h15L21 6c0 2-1.6 3.5-3.5 3.5S14 8 14 6c0 2-1.6 3.5-3.5 3.5S7 8 7 6c0 2-1.6 3.5-3.5 3.5S0 8 3 6z" transform="translate(0,1)"/><path d="M9.5 21v-6h5v6"/></svg></span>Vitrine</button>
+<button data-s="consignados"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 17 3z"/><path d="M7 3a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 7 3z"/><path d="M2.5 21v-1.5A4.5 4.5 0 0 1 7 15h0a4.5 4.5 0 0 1 4.5 4.5V21M21.5 21v-1.5A4.5 4.5 0 0 0 17 15"/></svg></span>Consignados</button>
+<button data-s="clientes"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.4c2 .7 3.4 2.3 3.9 4.6"/></svg></span>Clientes</button>
+<div class="nav-label">Criar</div>
+<button data-s="ensino"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 22 9l-10 5L2 9z"/><path d="M6 11.5V17c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5M22 9v6"/></svg></span>Ensino</button>
+<button data-s="ferramentas"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 1 5.6-3.7L17 5.9l1.6 1.6 3.1-3.1a4 4 0 0 1-5.3 4.9L7 18.7a2.1 2.1 0 0 1-3-3l9.4-9.4a4 4 0 0 1 1.1.2z" transform="scale(.92) translate(1,1)"/></svg></span>Ferramentas</button>
+<button data-s="geradores"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3c0 3-3 4.5-3 8a7 7 0 0 0 14 0c0-3.5-3-5-3-8"/><path d="M7.5 15h13"/></svg></span>Geradores</button>
+<button data-s="studio"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>Studio 3D</button>
+<button data-s="calc"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8.5 6.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01M8.5 19h.01M12 19h.01M15.5 19h.01"/></svg></span>Calculadora 3D</button>
+<div class="nav-label">Conta</div>
+<button data-s="config"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span>Configurações</button>
+<button data-s="perfil"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c1-3.8 4-5.5 7.5-5.5s6.5 1.7 7.5 5.5"/></svg></span>Meu perfil</button>
+<button data-s="admin" id="nav-admin" style="display:none"><span class="nic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.4c2 .7 3.4 2.3 3.9 4.6"/></svg></span>Assinantes</button>
 </nav>
 <div class="side-card"><b>Seus dados no servidor</b><p>Pedidos, estoque e financeiro ficam salvos no banco da VPS.</p></div>
 </aside>
@@ -372,66 +400,66 @@
 <div id="offline-notice" style="display:none;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:10px 14px;border-radius:10px;margin-bottom:16px;font-size:13.5px">⚠️ Sem conexão com o servidor — mostrando dados salvos neste navegador (não sincronizados). Novas alterações não serão salvas até a conexão voltar.</div>
 <main>
 <section id="s-central" class="active">
-<div class="card"><h2>Central de funções</h2><p class="muted">Todos os blocos do 3D System, no mesmo visual das fotos do Cordeiro Flow. Toque num bloco para abrir a função.</p></div>
+<div class="card hero-card"><span class="sticker">Sua farm num lugar só</span><h2>Central de funções</h2><p>Pedidos, estoque, financeiro, geradores e Studio 3D — toque num bloco para abrir a função.</p></div>
 <div class="group g-pedidos"><h2>Pedidos</h2><div class="grid">
-<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">🕐</div><b>Em Andamento</b></div>
-<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">✅</div><b>Finalizados</b></div>
-<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">📊</div><b>Estatísticas</b></div>
-<div class="block" onclick="show('clientes')"><span class="help">?</span><div class="ic">👥</div><b>Clientes</b></div>
-<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic">📅</div><b>Calendário</b></div>
-<div class="block" onclick="novoPedido()"><div class="ic">➕</div><b>Novo Pedido</b></div>
+<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div><b>Em Andamento</b></div>
+<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16.5 9"/></svg></div><b>Finalizados</b></div>
+<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></div><b>Estatísticas</b></div>
+<div class="block" onclick="show('clientes')"><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.4c2 .7 3.4 2.3 3.9 4.6"/></svg></div><b>Clientes</b></div>
+<div class="block" onclick="show('pedidos')"><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><b>Calendário</b></div>
+<div class="block" onclick="novoPedido()"><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div><b>Novo Pedido</b></div>
 </div></div>
 <div class="group g-gestao"><h2>Gestão</h2><div class="grid">
-<div class="block" data-paid="1" onclick="gateShow('vitrine')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🏪</div><b>Vitrine</b></div>
-<div class="block" data-paid="1" onclick="gateShow('consignados')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🤝</div><b>Consignados</b></div>
-<div class="block" onclick="show('estoque')"><span class="help">?</span><div class="ic">📦</div><b>Estoque</b></div>
-<div class="block" onclick="show('financeiro')"><span class="help">?</span><div class="ic">💰</div><b>Financeiro</b></div>
-<div class="block" onclick="show('orcamentos')"><span class="help">?</span><div class="ic">📄</div><b>Orçamento</b></div>
+<div class="block" data-paid="1" onclick="gateShow('vitrine')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v11h16V10"/><path d="M3 6l1.5-3h15L21 6c0 2-1.6 3.5-3.5 3.5S14 8 14 6c0 2-1.6 3.5-3.5 3.5S7 8 7 6c0 2-1.6 3.5-3.5 3.5S0 8 3 6z" transform="translate(0,1)"/><path d="M9.5 21v-6h5v6"/></svg></div><b>Vitrine</b></div>
+<div class="block" data-paid="1" onclick="gateShow('consignados')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 17 3z"/><path d="M7 3a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 7 3z"/><path d="M2.5 21v-1.5A4.5 4.5 0 0 1 7 15h0a4.5 4.5 0 0 1 4.5 4.5V21M21.5 21v-1.5A4.5 4.5 0 0 0 17 15"/></svg></div><b>Consignados</b></div>
+<div class="block" onclick="show('estoque')"><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div><b>Estoque</b></div>
+<div class="block" onclick="show('financeiro')"><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v12M15.5 8.6c-.7-.9-2-1.3-3.5-1.3-1.9 0-3.4 1-3.4 2.5 0 3.8 6.8 2.2 6.8 5 0 1.5-1.5 2.6-3.4 2.6-1.5 0-2.8-.5-3.5-1.4"/></svg></div><b>Financeiro</b></div>
+<div class="block" onclick="show('orcamentos')"><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h8l5 5v15H6z"/><path d="M14 2v5h5M9 13h6M9 17h6"/></svg></div><b>Orçamento</b></div>
 </div></div>
 <div class="group g-ensino"><h2>Ensino</h2><div class="grid">
-<div class="block" data-paid="1" onclick="gateShow('ensino')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic">🎓</div><b>Aulas</b></div>
-<div class="block" data-paid="1" onclick="gateShow('ensino')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic">📖</div><b>Manuais</b></div>
+<div class="block" data-paid="1" onclick="gateShow('ensino')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 22 9l-10 5L2 9z"/><path d="M6 11.5V17c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5M22 9v6"/></svg></div><b>Aulas</b></div>
+<div class="block" data-paid="1" onclick="gateShow('ensino')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-1.8-1.6-4.5-2.3-8-2.3v14c3.5 0 6.2.7 8 2.3 1.8-1.6 4.5-2.3 8-2.3v-14c-3.5 0-6.2.7-8 2.3z"/><path d="M12 6v14"/></svg></div><b>Manuais</b></div>
 </div></div>
 <div class="group g-ferramentas"><h2>Ferramentas</h2><div class="grid">
-<div class="block" onclick="show('calc')"><span class="help">?</span><div class="ic">🧮</div><b>Calculadora 3D</b></div>
-<div class="block" data-paid="1" onclick="gateTool('escala')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">📏</div><b>Escala</b></div>
-<div class="block" data-paid="1" onclick="gateTool('mixfil')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🧪</div><b>Mix Filamento</b></div>
-<div class="block" data-paid="1" onclick="gateTool('mixcor')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🎨</div><b>Mix de Cores</b></div>
-<div class="block" data-paid="1" onclick="gateTool('prompts')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">✨</div><b>Prompts IA</b></div>
-<div class="block" data-paid="1" onclick="gateTool('links')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔗</div><b>Links Úteis</b></div>
-<div class="block" data-paid="1" onclick="gateShow('studio')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔄</div><b>Conversor 3MF</b></div>
-<div class="block" data-paid="1" onclick="gateTool('check3d')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">☑️</div><b>Checklist 3D</b></div>
-<div class="block" data-paid="1" onclick="gateTool('otimizador')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">⚡</div><b>Otimizador de Projetos</b></div>
-<div class="block" data-paid="1" onclick="gateTool('cores')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🌈</div><b>Cores sem Limites</b></div>
-<div class="block" data-paid="1" onclick="gateTool('checkpecas')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🧾</div><b>Checklist de Peças</b></div>
-<div class="block" data-paid="1" onclick="gateTool('separador')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🧩</div><b>Separador de Blocos</b></div>
+<div class="block" onclick="show('calc')"><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8.5 6.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01M8.5 19h.01M12 19h.01M15.5 19h.01"/></svg></div><b>Calculadora 3D</b></div>
+<div class="block" data-paid="1" onclick="gateTool('escala')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="9" width="19" height="6.5" rx="1" transform="rotate(-18 12 12)"/><path d="M7 8.6l1 2M11 7.3l1 2M15 6l1 2"/></svg></div><b>Escala</b></div>
+<div class="block" data-paid="1" onclick="gateTool('mixfil')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4M10.5 3v6L5 19a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 19L13.5 9V3"/><path d="M7.5 15h9"/></svg></div><b>Mix Filamento</b></div>
+<div class="block" data-paid="1" onclick="gateTool('mixcor')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2s-.6-1.6-.6-2.5c0-1 .8-1.5 2-1.5H18a3.5 3.5 0 0 0 3.5-3.5C21.3 6.6 17.1 3 12 3z"/><circle cx="7.5" cy="10.5" r="1.1"/><circle cx="12" cy="7.5" r="1.1"/><circle cx="16.5" cy="10.5" r="1.1"/></svg></div><b>Mix de Cores</b></div>
+<div class="block" data-paid="1" onclick="gateTool('prompts')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.9 2.6L22.5 18.5l-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9z"/></svg></div><b>Prompts IA</b></div>
+<div class="block" data-paid="1" onclick="gateTool('links')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></div><b>Links Úteis</b></div>
+<div class="block" data-paid="1" onclick="gateShow('studio')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg></div><b>Conversor 3MF</b></div>
+<div class="block" data-paid="1" onclick="gateTool('check3d')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m8 12.5 2.7 2.7L16.5 9"/></svg></div><b>Checklist 3D</b></div>
+<div class="block" data-paid="1" onclick="gateTool('otimizador')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg></div><b>Otimizador de Projetos</b></div>
+<div class="block" data-paid="1" onclick="gateTool('cores')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20a8 8 0 0 1 16 0"/><path d="M7.5 20a4.5 4.5 0 0 1 9 0"/><path d="M2 20h20"/></svg></div><b>Cores sem Limites</b></div>
+<div class="block" data-paid="1" onclick="gateTool('checkpecas')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h12V21l-2-1.4L14 21l-2-1.4L10 21l-2-1.4L6 21z"/><path d="M9 8h6M9 12h6"/></svg></div><b>Checklist de Peças</b></div>
+<div class="block" data-paid="1" onclick="gateTool('separador')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5a2.5 2.5 0 1 1 5 0c.6.3 1.3.5 2 .5h3.5v6.5c-.8 0-1.5.2-2 .5a2.5 2.5 0 1 0 0 5c.5.3 1.2.5 2 .5v6.5h-6.5c0-.8-.2-1.5-.5-2a2.5 2.5 0 1 0-5 0c-.3.5-.5 1.2-.5 2H3.5v-6.5c.8 0 1.5-.2 2-.5a2.5 2.5 0 1 0 0-5c-.5-.3-1.2-.5-2-.5V4H8c.7 0 1.4-.2 2-.5z" transform="scale(.94) translate(.7,.7)"/></svg></div><b>Separador de Blocos</b></div>
 </div></div>
 <div class="group g-gerador"><h2>Gerador de Objetos</h2><div class="grid">
-<div class="block" data-paid="1" onclick="gateGen('jarros')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🏺</div><b>Jarros</b></div>
-<div class="block" data-paid="1" onclick="gateGen('coleira')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🐶</div><b>Coleira PET</b></div>
-<div class="block" data-paid="1" onclick="gateGen('chaveiros')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔑</div><b>Chaveiros</b></div>
-<div class="block" data-paid="1" onclick="gateGen('letreiros')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔤</div><b>Letreiros</b></div>
-<div class="block" data-paid="1" onclick="gateGen('caixas')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">📦</div><b>Gerador de Caixas</b></div>
-<div class="block" data-paid="1" onclick="gateGen('qrcode')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔳</div><b>QR Code</b></div>
-<div class="block" data-paid="1" onclick="gateGen('logo')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔺</div><b>Logo 3D</b></div>
-<div class="block" data-paid="1" onclick="gateGen('trofeus')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🏆</div><b>Troféus e Medalhas</b></div>
+<div class="block" data-paid="1" onclick="gateGen('jarros')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3c0 3-3 4.5-3 8a7 7 0 0 0 14 0c0-3.5-3-5-3-8"/><path d="M7.5 15h13"/></svg></div><b>Jarros</b></div>
+<div class="block" data-paid="1" onclick="gateGen('coleira')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="9" r="2.2"/><circle cx="12" cy="6" r="2.4"/><circle cx="18" cy="9" r="2.2"/><path d="M12 12c3.3 0 6 2.4 6 5 0 1.8-1.5 3-3.4 3-1 0-1.7-.4-2.6-.4s-1.6.4-2.6.4C7.5 20 6 18.8 6 17c0-2.6 2.7-5 6-5z"/></svg></div><b>Coleira PET</b></div>
+<div class="block" data-paid="1" onclick="gateGen('chaveiros')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15.5" r="4.5"/><path d="m11.2 12.3 8.3-8.3M17 6.5l2.5 2.5M14 9.5l2 2"/></svg></div><b>Chaveiros</b></div>
+<div class="block" data-paid="1" onclick="gateGen('letreiros')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20 12 4l7 16M7.8 14h8.4"/></svg></div><b>Letreiros</b></div>
+<div class="block" data-paid="1" onclick="gateGen('caixas')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div><b>Gerador de Caixas</b></div>
+<div class="block" data-paid="1" onclick="gateGen('qrcode')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><path d="M13.5 13.5h3v3h-3zM17.5 17.5h3v3h-3zM20.5 13.5h.01M13.5 20.5h.01"/></svg></div><b>QR Code</b></div>
+<div class="block" data-paid="1" onclick="gateGen('logo')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 21.5 20h-19z"/></svg></div><b>Logo 3D</b></div>
+<div class="block" data-paid="1" onclick="gateGen('trofeus')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4a3 3 0 0 0 3.4 4.9M17 5h3a3 3 0 0 1-3.4 4.9M12 14v4M8.5 21h7M10 18h4l.7 3H9.3z"/></svg></div><b>Troféus e Medalhas</b></div>
 </div></div>
 <div class="group g-3d"><h2>Ferramentas 3D</h2><div class="grid">
-<div class="block" data-paid="1" onclick="gateShow('studio')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">✂️</div><b>3D System Cut</b></div>
-<div class="block" data-paid="1" onclick="gateShow('studio')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🖌️</div><b>3D System Paint</b></div>
-<div class="block" data-paid="1" onclick="gateTool('cortecor')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🎨</div><b>Corte por Cor</b></div>
-<div class="block" data-paid="1" onclick="gateTool('gigantes')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🔍</div><b>Objetos Gigantes</b></div>
-<div class="block" data-paid="1" onclick="gateTool('juntar')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic">🧩</div><b>Juntar Peças</b></div>
+<div class="block" data-paid="1" onclick="gateShow('studio')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.8"/><circle cx="6" cy="18" r="2.8"/><path d="M8.2 7.8 20 19M8.2 16.2 20 5"/></svg></div><b>3D System Cut</b></div>
+<div class="block" data-paid="1" onclick="gateShow('studio')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 4.5 5 5L11 18H6v-5z"/><path d="M13 6l5 5M5 21c2.5 0 4.5-.8 6-2.5"/></svg></div><b>3D System Paint</b></div>
+<div class="block" data-paid="1" onclick="gateTool('cortecor')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2s-.6-1.6-.6-2.5c0-1 .8-1.5 2-1.5H18a3.5 3.5 0 0 0 3.5-3.5C21.3 6.6 17.1 3 12 3z"/><circle cx="7.5" cy="10.5" r="1.1"/><circle cx="12" cy="7.5" r="1.1"/><circle cx="16.5" cy="10.5" r="1.1"/></svg></div><b>Corte por Cor</b></div>
+<div class="block" data-paid="1" onclick="gateTool('gigantes')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg></div><b>Objetos Gigantes</b></div>
+<div class="block" data-paid="1" onclick="gateTool('juntar')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><span class="help">?</span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5a2.5 2.5 0 1 1 5 0c.6.3 1.3.5 2 .5h3.5v6.5c-.8 0-1.5.2-2 .5a2.5 2.5 0 1 0 0 5c.5.3 1.2.5 2 .5v6.5h-6.5c0-.8-.2-1.5-.5-2a2.5 2.5 0 1 0-5 0c-.3.5-.5 1.2-.5 2H3.5v-6.5c.8 0 1.5-.2 2-.5a2.5 2.5 0 1 0 0-5c-.5-.3-1.2-.5-2-.5V4H8c.7 0 1.4-.2 2-.5z" transform="scale(.94) translate(.7,.7)"/></svg></div><b>Juntar Peças</b></div>
 </div></div>
 <div class="group g-config"><h2>Configuração</h2><div class="grid">
-<div class="block" onclick="show('config')"><div class="ic">⚙️</div><b>Configurações</b></div>
-<div class="block" onclick="show('config')"><div class="ic">📣</div><b>Atualizações</b></div>
-<div class="block" data-paid="1" onclick="gateShow('consignados')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic">🤝</div><b>Seja um afiliado</b></div>
-<div class="block" data-paid="1" onclick="gateShow('consignados')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic">🏪</div><b>Seja um parceiro</b></div>
+<div class="block" onclick="show('config')"><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></div><b>Configurações</b></div>
+<div class="block" onclick="show('config')"><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 14-6v14L3 13z"/><path d="M7 13.5V18a2 2 0 0 0 4 0v-3.2M20.5 9.5a4 4 0 0 1 0 5"/></svg></div><b>Atualizações</b></div>
+<div class="block" data-paid="1" onclick="gateShow('consignados')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 17 3z"/><path d="M7 3a2.8 2.8 0 1 1 0 5.6A2.8 2.8 0 0 1 7 3z"/><path d="M2.5 21v-1.5A4.5 4.5 0 0 1 7 15h0a4.5 4.5 0 0 1 4.5 4.5V21M21.5 21v-1.5A4.5 4.5 0 0 0 17 15"/></svg></div><b>Seja um afiliado</b></div>
+<div class="block" data-paid="1" onclick="gateShow('consignados')"><span class="lock-badge" title="Recurso do Plano Pago"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></span><div class="ic"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v11h16V10"/><path d="M3 6l1.5-3h15L21 6c0 2-1.6 3.5-3.5 3.5S14 8 14 6c0 2-1.6 3.5-3.5 3.5S7 8 7 6c0 2-1.6 3.5-3.5 3.5S0 8 3 6z" transform="translate(0,1)"/><path d="M9.5 21v-6h5v6"/></svg></div><b>Seja um parceiro</b></div>
 </div></div>
 </section>
 
-<section id="s-dashboard"><div class="card"><h2>Dashboard</h2><div class="kpis">
+<section id="s-dashboard"><div class="card dash-card"><span class="kicker">Visão geral</span><h2>Dashboard</h2><div class="kpis">
 <div class="kpi"><b id="kpi-orders">0</b><span>Pedidos ativos</span></div>
 <div class="kpi"><b id="kpi-revenue">R$ 0</b><span>Receita do mês</span></div>
 <div class="kpi"><b id="kpi-low">0</b><span>Estoque baixo</span></div>
