@@ -4,41 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entrar — 3D System</title>
-<link rel="icon" type="image/x-icon" href="/favicon.ico">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/favicon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#eceef0; --surface:#ffffff; --surface-2:#f4f5f6; --ink:#17191d; --ink-2:#4c525b; --ink-3:#878e99;
-    --line:#dde0e4; --accent:#e4570d; --accent-ink:#c24a08; --accent-soft:#fdeee3;
-    --shadow:0 1px 2px rgba(20,22,26,.05),0 8px 24px -12px rgba(20,22,26,.12);
-    --radius:14px;
-  }
+  :root{--ink:#16161D;--cream:#FFF7EC;--orange:#FF5A1F;--lime:#D4F75A;--peach:#FFC2A8;--rust:#B83A0B;--grey:#3B3B46;--card:#26262F;
+    --bg:var(--cream);--surface:#ffffff;--surface-2:var(--cream);--text:var(--ink);--text-2:#55555F;--line:var(--ink);
+    --shadow:8px 8px 0 var(--ink);--radius:28px}
   @media (prefers-color-scheme: dark){
-    :root{
-      --bg:#101214; --surface:#1a1d20; --surface-2:#22262a; --ink:#f0f1f2; --ink-2:#b9bfc7; --ink-3:#7d8590;
-      --line:#2c3138; --accent:#ff7a29; --accent-ink:#ffa06b; --accent-soft:#3a2417;
-      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px -12px rgba(0,0,0,.55);
-    }
+    :root{--bg:var(--ink);--surface:var(--card);--surface-2:#1D1D26;--text:var(--cream);--text-2:#C9C9D3;--line:#3B3B46;--shadow:8px 8px 0 var(--orange)}
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;display:grid;place-items:center;padding:24px 16px}
-  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:36px 32px 28px;max-width:420px;width:100%;text-align:center}
-  .logo{display:block;width:100%;max-width:300px;height:auto;margin:0 auto 22px;background:#ffffff;border-radius:14px;padding:14px 18px}
-  .sub{color:var(--ink-2);font-size:14px;margin:6px 0 24px}
-  .btn-google{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;font-size:15px;padding:13px 16px;min-height:48px;text-decoration:none;cursor:pointer}
-  .btn-google:hover{background:var(--surface-2)}
-  .btn-google svg{width:20px;height:20px;flex:none}
-  .back{display:inline-block;margin-top:20px;color:var(--accent-ink);font-weight:700;font-size:13.5px;text-decoration:none}
-  .err{display:none;background:var(--accent-soft);color:var(--accent-ink);border-radius:10px;padding:10px 14px;font-size:13.5px;font-weight:600;margin:0 0 16px}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100vh;display:grid;place-items:center;padding:24px 16px}
+  .card{background:var(--surface);border:2px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:40px 32px 32px;max-width:440px;width:100%;text-align:center}
+  .logo{display:flex;align-items:center;justify-content:center;gap:12px;text-decoration:none;color:var(--text);margin:0 0 8px}
+  .logo .word{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;letter-spacing:-.02em;font-size:34px;line-height:1}
+  .kicker{display:inline-block;background:var(--lime);color:var(--ink);font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border-radius:999px;transform:rotate(-2deg);margin:14px 0 4px}
+  .sub{color:var(--text-2);font-size:15px;margin:10px 0 26px}
+  .btn-google{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;border-radius:999px;border:2px solid var(--ink);background:var(--orange);color:var(--ink);font:inherit;font-weight:800;font-size:16px;padding:15px 18px;min-height:54px;text-decoration:none;cursor:pointer;box-shadow:4px 4px 0 var(--ink);transition:transform .15s,box-shadow .15s}
+  .btn-google:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--ink)}
+  .btn-google:focus-visible,.back:focus-visible{outline:3px solid var(--rust);outline-offset:3px}
+  .btn-google svg{width:20px;height:20px;flex:none;background:#fff;border-radius:50%;padding:2px}
+  .back{display:inline-block;margin-top:22px;color:var(--rust);font-weight:700;font-size:14px;text-decoration:none}
+  @media (prefers-color-scheme: dark){.back{color:var(--peach)}.btn-google{border-color:var(--ink)}}
+  .back:hover{text-decoration:underline;text-underline-offset:3px}
+  .err{display:none;background:var(--peach);color:#7A2405;border:2px solid var(--rust);border-radius:16px;padding:12px 16px;font-size:14px;font-weight:600;margin:0 0 16px;text-align:left}
+  @media (max-width:420px){.card{padding:32px 22px 26px}.logo .word{font-size:30px}}
+  @media (prefers-reduced-motion:reduce){.btn-google{transition:none}.btn-google:hover{transform:none}}
 </style>
 </head>
 <body>
 <main class="card">
-  <img class="logo" src="/logo.png" alt="3D System — Soluções em Impressão">
+  <a class="logo" href="/" aria-label="3D System — página inicial"><svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#FF5A1F" stroke-width="2" stroke-linejoin="round"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg><span class="word">3D System</span></a>
+  <span class="kicker">Gestão para impressão 3D</span>
   <p class="sub">Gestão para impressão 3D — entre com sua conta Google.</p>
   <p class="err" id="err"></p>
   <a class="btn-google" href="/auth/google">

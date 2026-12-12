@@ -4,16 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D System — Gestão para Impressão 3D</title>
-<link rel="icon" type="image/x-icon" href="/favicon.ico">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/favicon-192.png">
 <script>
 (function(){try{var t=localStorage.getItem('3dsystem-theme');if(!t){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous"></script>
@@ -47,10 +46,10 @@
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
-  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
   button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
   button{font:inherit;cursor:pointer}
-  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 
   /* ---------- Shell (demo) ---------- */
   .shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
@@ -215,13 +214,124 @@
     html{scroll-behavior:auto}
     *{transition:none!important;animation:none!important}
   }
+
+  /* ===== Identidade da nova home (2026-12-12): tokens e pele ===== */
+  :root{
+    --ink-home:#16161D; --cream:#FFF7EC; --orange:#FF5A1F; --lime:#D4F75A;
+    --peach:#FFC2A8; --rust:#B83A0B; --grey-home:#3B3B46; --card-home:#26262F;
+    --bg:var(--cream); --surface:#ffffff; --surface-2:#FFF1DE;
+    --ink:#16161D; --ink-2:#3B3B46; --ink-3:#55555F; --line:#E8D9C4;
+    --accent:var(--orange); --accent-ink:var(--rust); --accent-soft:#FFE3D6;
+    --teal:#4C7A06; --teal-soft:#EFF9D2; --amber:#8A5A00; --amber-soft:#FFF0D2;
+    --red:#B42318; --red-soft:#FDECEA; --blue:#1D4E89; --blue-soft:#E3EDF9;
+    --wa:#128C4B; --wa-soft:#E2F5E9;
+    --shadow:0 1px 2px rgba(22,22,29,.05),0 10px 28px -14px rgba(22,22,29,.18);
+    --radius:20px;
+  }
+  html[data-theme="dark"]{
+    --bg:#16161D; --surface:#26262F; --surface-2:#1D1D26;
+    --ink:#FFF7EC; --ink-2:#C9C9D3; --ink-3:#A9A9B5; --line:#3B3B46;
+    --accent:#FF5A1F; --accent-ink:#FFC2A8; --accent-soft:#4A2413;
+    --teal:#D4F75A; --teal-soft:#2C3A12; --amber:#FFC46B; --amber-soft:#3D2E0D;
+    --red:#FF9D94; --red-soft:#40201C; --blue:#9CC4F2; --blue-soft:#1D2C3F;
+    --wa:#5FD68B; --wa-soft:#173325;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 30px -14px rgba(0,0,0,.6);
+  }
+  @media (prefers-color-scheme: dark){
+    html:not([data-theme]){
+      --bg:#16161D; --surface:#26262F; --surface-2:#1D1D26;
+      --ink:#FFF7EC; --ink-2:#C9C9D3; --ink-3:#A9A9B5; --line:#3B3B46;
+      --accent:#FF5A1F; --accent-ink:#FFC2A8; --accent-soft:#4A2413;
+      --teal:#D4F75A; --teal-soft:#2C3A12; --amber:#FFC46B; --amber-soft:#3D2E0D;
+      --red:#FF9D94; --red-soft:#40201C; --blue:#9CC4F2; --blue-soft:#1D2C3F;
+      --wa:#5FD68B; --wa-soft:#173325;
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 30px -14px rgba(0,0,0,.6);
+    }
+  }
+  body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  h1,h2,h3,.brand b,.brand-word,.kpi b,.pay-modal h2,.group h2,.block b{
+    font-family:'Bricolage Grotesque',Inter,system-ui,sans-serif;letter-spacing:-.02em}
+  .topbar h1{font-size:30px;font-weight:800}
+  .card h2{font-size:21px;font-weight:800}
+  /* Sidebar escura, como o painel da home */
+  .sidebar{background:#16161D;color:#FFF7EC;border-right:0;gap:24px}
+  .brand-logo{background:transparent;border:0;padding:2px 4px;gap:10px;color:#FFF7EC}
+  .brand-word{font-weight:800;font-size:25px;line-height:1;color:#FFF7EC}
+  .nav-label{color:#A9A9B5}
+  .nav button{color:#C9C9D3;border-radius:999px;padding:10px 14px}
+  .nav button:hover{background:#26262F;color:#FFF7EC}
+  .nav button.active{background:#FF5A1F;color:#16161D;font-weight:800}
+  .side-card{background:#26262F;border:1px solid #3B3B46;border-radius:18px;color:#FFF7EC}
+  .side-card p{color:#C9C9D3}
+  .plan-badge{background:#D4F75A;color:#16161D;border:0;font-weight:800}
+  .plan-badge.paid{background:#FF5A1F;color:#16161D}
+  /* Cartões e KPIs */
+  .card{border-radius:24px;padding:24px}
+  .kpi{border-radius:24px;padding:20px 22px}
+  .kpi b{font-size:32px;font-weight:800}
+  .kpi span{color:var(--accent-ink)}
+  /* Botões no espírito da home: pílula, borda ink, sombra dura */
+  button.primary{background:var(--orange);border:2px solid #16161D;color:#16161D;
+    border-radius:999px;font-weight:800;padding:10px 20px;box-shadow:3px 3px 0 #16161D;
+    transition:transform .15s,box-shadow .15s}
+  button.primary:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 #16161D}
+  button.ghost{border:2px solid var(--ink);border-radius:999px;font-weight:700;padding:10px 18px;background:transparent}
+  button.ghost:hover{background:var(--surface-2)}
+  .btn-sair{border:2px solid var(--ink);border-radius:999px;background:transparent}
+  .admin-tabs button{border:2px solid var(--line);font-weight:700}
+  .admin-tabs button.sel{background:var(--orange);border-color:#16161D;color:#16161D;font-weight:800}
+  /* Inputs */
+  input,select,textarea{border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;background:var(--surface)}
+  input:focus,select:focus,textarea:focus{outline:3px solid rgba(255,90,31,.35);border-color:var(--orange)}
+  :focus-visible{outline:3px solid var(--rust);outline-offset:2px}
+  html[data-theme="dark"] :focus-visible{outline-color:var(--peach)}
+  /* Tabelas e badges */
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  th{color:var(--ink-3)}
+  tbody tr:hover{background:var(--surface-2)}
+  .lead-badge,.plan-tag{border-radius:999px}
+  .plan-tag{background:var(--lime);color:#16161D}
+  .plan-tag.paid{background:var(--orange);color:#16161D}
+  /* Central de funções: blocos escuros da home */
+  .group{border-radius:24px;border:0;padding:20px}
+  .group h2{font-size:14px}
+  .block{background:#26262F;border:1px solid #3B3B46;border-radius:18px;color:#FFF7EC;
+    transition:transform .15s,border-color .15s}
+  .block:hover{border-color:#FF5A1F;transform:translateY(-2px)}
+  .block small{color:#A9A9B5}
+  .block .ic{background:rgba(255,90,31,.16);color:#FFC2A8}
+  .g-pedidos,.g-gestao,.g-ensino,.g-ferramentas,.g-gerador,.g-3d,.g-config{background:#16161D}
+  .g-pedidos h2,.g-gestao h2,.g-ensino h2,.g-ferramentas h2,.g-gerador h2,.g-3d h2,.g-config h2{color:#FF5A1F}
+  .help{border-color:#FFC2A8;color:#FFC2A8}
+  /* Imprimindo agora */
+  .np-visual{background:linear-gradient(120deg,#FF5A1F 0%,#B83A0B 45%,#16161D 100%)}
+  /* Modal de pagamento */
+  .pay-modal{border:2px solid #16161D;border-radius:28px;box-shadow:8px 8px 0 #FF5A1F}
+  .pay-period{border-radius:16px}
+  .pay-period.sel{border-color:var(--orange);background:var(--accent-soft)}
+  .avatar{background:var(--orange);color:#16161D}
+  .profile-photo.initial{color:var(--rust);background:var(--accent-soft)}
+  #viewer{background:#16161D;border-radius:20px}
+  @media (max-width:760px){
+    .sidebar{padding:16px 14px}
+    .brand-word{font-size:22px}
+    .nav button{border:1px solid #3B3B46}
+    .nav button.active{border-color:#FF5A1F}
+    .card{padding:20px 16px;border-radius:20px}
+    .topbar h1{font-size:25px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    button.primary,.block{transition:none}
+    button.primary:hover,.block:hover{transform:none}
+  }
 </style>
 </head>
 <body>
 <div class="shell">
 <aside class="sidebar">
 <div class="brand">
-<a class="brand-logo" href="/" aria-label="3D System — página inicial"><img src="/logo.png" alt="3D System — Soluções em Impressão"></a>
+<a class="brand-logo" href="/" aria-label="3D System — página inicial"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#FF5A1F" stroke-width="2" stroke-linejoin="round"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg><span class="brand-word">3D System</span></a>
 </div>
 <nav class="nav" id="nav" aria-label="Telas do 3D System">
 <div class="nav-label">Menu</div>
